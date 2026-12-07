@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { Check, Pencil, Plus, Rows3, Trash2, Upload, Users } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { fmtMoney, monthlyValue } from '@/lib/utils';
 import type { ServicePackage } from '@/data/types';
@@ -51,7 +51,11 @@ export default function Packages() {
   return (
     <>
       <PageHeader title="Hizmet Paketleri" description="İş kalemleri ve liste fiyatları. Müşteri kaydında bu fiyatlar baz alınır, indirim müşteri bazında uygulanır."
-        actions={manage && <button className="btn btn-primary" onClick={() => open()}><Plus size={16} /> Yeni Paket</button>} />
+        actions={manage && <>
+          <Link to="/packages/import" className="btn btn-secondary"><Upload size={16} /> İçe Aktar</Link>
+          <Link to="/packages/bulk" className="btn btn-secondary"><Rows3 size={16} /> Toplu Ekle</Link>
+          <button className="btn btn-primary" onClick={() => open()}><Plus size={16} /> Yeni Paket</button>
+        </>} />
       <div className="grid grid-3">
         {packages.map((p) => {
           const s = stats.get(p.id) ?? { customers: 0, mrr: 0, monthly: 0, yearly: 0 };

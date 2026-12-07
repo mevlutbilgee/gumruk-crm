@@ -54,6 +54,8 @@ export default function App() {
         <Route path="leads/:id" element={<Guard perm="leads.view"><LeadDetail /></Guard>} />
         <Route path="leads/:id/edit" element={<Guard perm="leads.edit"><LeadForm /></Guard>} />
         <Route path="payments" element={<Guard perm="payments.view"><Payments /></Guard>} />
+        <Route path="packages/bulk" element={<Guard perm="packages.manage"><BulkImport key="pb" entity="packages" mode="bulk" /></Guard>} />
+        <Route path="packages/import" element={<Guard perm="packages.manage"><BulkImport key="pi" entity="packages" mode="import" /></Guard>} />
         <Route path="packages" element={<Guard perm="packages.view"><Packages /></Guard>} />
         <Route path="tasks" element={<Guard perm="tasks.view"><Tasks /></Guard>} />
         <Route path="certificates" element={<Guard perm="reports.view"><Certificates /></Guard>} />

@@ -29,11 +29,12 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
   const { user } = usePermissions();
   const packages = useDb((d) => d.packages);
   const users = useDb((d) => d.users);
-  const names = useDb((d) => (entity === 'customers' ? d.customers : d.leads).map((x) => x.companyName));
+  const names = useDb((d) => (entity === 'customers' ? d.customers : entity === 'leads' ? d.leads : []).map((x) => x.companyName));
   const taxNumbers = useDb((d) => d.customers.map((c) => c.taxNumber));
   const columns = columnsFor(entity);
   const label = ENTITY_LABEL[entity];
   const base = `/${entity}`;
+  const isPkg = entity === 'packages';
 
   const ctx: BulkContext = useMemo(() => ({
     packages, users, currentUserId: user?.id ?? '',
@@ -46,10 +47,11 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
   const [file, setFile] = useState<(ParsedFile & { name: string }) | null>(null);
   const [mapping, setMapping] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [skipDup, setSkipDup] = useState(true);
+  // Paketlerde "mükerrer" = mevcut kod; varsayılan olarak güncellenir
+  const [skipDup, setSkipDup] = useState(!isPkg);
   const [onlyProblems, setOnlyProblems] = useState(false);
   const [page, setPage] = useState(0);
-  const [done, setDone] = useState<{ added: number; skipped: number } | null>(null);
+  const [done, setDone] = useState<{ added: number; skipped: number; updated?: number } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
 
   const results = useMemo(() => validateRows(entity, rows, ctx), [entity, rows, ctx]);
@@ -167,10 +169,17 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
     const skipped = stats.total - stats.ready;
     if (skipped > 0 && !(await confirm({
       title: `${stats.ready} kayıt eklensin mi?`,
-      message: <>{stats.errors > 0 && <>{stats.errors} hatalı satır </>}{stats.errors > 0 && skipDup && stats.dups > 0 && 've '}{skipDup && stats.dups > 0 && <>{stats.dups} mükerrer satır </>}atlanacak. Hatalı satırları düzeltmek için vazgeçip kırmızı hücrelere bakabilirsiniz.</>,
+      message: <>{stats.errors > 0 && <>{stats.errors} hatalı satır </>}{stats.errors > 0 && skipDup && stats.dups > 0 && 've '}{skipDup && stats.dups > 0 && <>{stats.dups} {isPkg ? 'mevcut paket' : 'mükerrer satır'} </>}atlanacak. Hatalı satırları düzeltmek için vazgeçip kırmızı hücrelere bakabilirsiniz.</>,
       confirmText: `${stats.ready} kaydı ekle`,
     }))) return;
     const ok = results.filter((r): r is NonNullable<typeof r> => !!r && !r.hasError && !(skipDup && r.duplicate));
+    if (isPkg) {
+      const r = actions.bulkUpsertPackages(ok.map((x) => x.pkg!), mode);
+      setDone({ added: r.added, updated: r.updated, skipped });
+      setStep('done');
+      toast(`${r.added} paket eklendi${r.updated ? `, ${r.updated} paket güncellendi` : ''}.`);
+      return;
+    }
     const added = entity === 'customers'
       ? actions.bulkAddCustomers(ok.map((r) => r.customer!), mode)
       : actions.bulkAddLeads(ok.map((r) => r.lead!), mode);
@@ -232,7 +241,12 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
           <div className="card">
             <div className="card__head"><h3>Hatasız içe aktarma için</h3></div>
             <div className="card__body stack" style={{ gap: 10, fontSize: 13.5 }}>
-              <div>1. <b>Şablonu indirin.</b> Excel şablonunda şehir, periyot, durum gibi alanlar açılır liste olarak gelir; paket ve sertifika kodları “Listeler” sayfasındadır.</div>
+              {isPkg ? (
+                <div>1. <b>Şablonu indirin.</b> Fiyat sütunları ₺ biçimli, durum açılır listedir; mevcut paketleriniz ve fiyatları “Listeler” sayfasındadır.</div>
+              ) : (
+                <div>1. <b>Şablonu indirin.</b> Excel şablonunda şehir, periyot, durum gibi alanlar açılır liste olarak gelir; paket ve sertifika kodları “Listeler” sayfasındadır.</div>
+              )}
+              {isPkg && <div className="callout tone-info" style={{ padding: '8px 10px' }}>Sistemde kayıtlı bir <b>paket kodu</b> yazarsanız o paket güncellenir (boş hücreler mevcut değeri korur); yeni kod yeni paket oluşturur. Fiyat değişikliği mevcut müşterilerin kayıtlı fiyatlarını etkilemez.</div>}
               <div>2. İlk satırdaki <b>ÖRNEK</b> kaydı silin, başlıkları değiştirmeyin.</div>
               <div>3. Zorunlu sütunlar: {columns.filter((c) => c.required).map((c) => <span key={c.key} className="tag">{c.header}</span>)}</div>
               <div className="subtle">Kendi dosyanızı da yükleyebilirsiniz; başlıklar otomatik tanınır, tanınmayanları bir sonraki adımda eşleştirirsiniz.</div>
@@ -285,13 +299,15 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
           <div className="bulk-toolbar">
             <div className="bulk-stats">
               <span className="bulk-stat"><b>{stats.total}</b> satır</span>
-              <span className="bulk-stat tone-success"><CheckCircle2 size={14} /><b>{stats.ready}</b> eklenecek</span>
+              <span className="bulk-stat tone-success"><CheckCircle2 size={14} /><b>{stats.ready}</b> {isPkg ? 'kaydedilecek' : 'eklenecek'}</span>
               {stats.errors > 0 && <span className="bulk-stat tone-danger"><AlertCircle size={14} /><b>{stats.errors}</b> hatalı</span>}
-              {stats.dups > 0 && <span className="bulk-stat tone-warning"><AlertTriangle size={14} /><b>{stats.dups}</b> mükerrer</span>}
+              {stats.dups > 0 && <span className="bulk-stat tone-warning"><AlertTriangle size={14} /><b>{stats.dups}</b> {isPkg ? (skipDup ? 'mevcut (atlanacak)' : 'güncellenecek') : 'mükerrer'}</span>}
             </div>
             <div className="row wrap gap-sm bulk-actions">
               <label className="row gap-sm" style={{ fontSize: 13 }}><Switch checked={onlyProblems} onChange={(v) => { setOnlyProblems(v); setPage(0); }} /> Yalnızca sorunlu satırlar</label>
-              <label className="row gap-sm" style={{ fontSize: 13 }}><Switch checked={skipDup} onChange={setSkipDup} /> Mükerrerleri atla</label>
+              {isPkg
+                ? <label className="row gap-sm" style={{ fontSize: 13 }}><Switch checked={!skipDup} onChange={(v) => setSkipDup(!v)} /> Mevcut kodları güncelle</label>
+                : <label className="row gap-sm" style={{ fontSize: 13 }}><Switch checked={skipDup} onChange={setSkipDup} /> Mükerrerleri atla</label>}
               <button className="btn btn-secondary btn-sm" onClick={pasteFromClipboard}><ClipboardPaste size={15} /> Panodan yapıştır</button>
               <button className="btn btn-secondary btn-sm" onClick={() => setRows((r) => [...r, ...blankRows(10)])}><Plus size={15} /> 10 satır</button>
               <button className="btn btn-ghost btn-sm" onClick={async () => {
@@ -322,7 +338,7 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
               <tbody>
                 {pageRows.map((ri) => {
                   const r = rows[ri]; const res = results[ri];
-                  const tone = !res ? '' : res.hasError ? 'row-error' : res.duplicate ? (skipDup ? 'row-skip' : 'row-warning') : 'row-ok';
+                  const tone = !res ? '' : res.hasError ? 'row-error' : res.duplicate ? (skipDup ? 'row-skip' : isPkg ? 'row-ok' : 'row-warning') : 'row-ok';
                   const firstIssue = res && Object.entries(res.issues).sort((a, b) => (a[1].level === 'error' ? -1 : 1) - (b[1].level === 'error' ? -1 : 1))[0];
                   return (
                     <tr key={ri} className={tone}>
@@ -372,7 +388,7 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
               ? <button className="btn btn-secondary" onClick={() => setStep(file ? 'map' : 'upload')}><ArrowLeft size={16} /> Geri</button>
               : <button className="btn btn-secondary" onClick={() => navigate(base)}>Vazgeç</button>}
             <button className="btn btn-primary" disabled={stats.ready === 0} onClick={save}>
-              <CheckCircle2 size={16} /> {stats.ready > 0 ? `${stats.ready} ${label.singular} ekle` : 'Eklenecek kayıt yok'}
+              <CheckCircle2 size={16} /> {stats.ready > 0 ? (isPkg && !skipDup && stats.dups > 0 ? `${stats.ready} paketi kaydet` : `${stats.ready} ${label.singular} ekle`) : 'Eklenecek kayıt yok'}
             </button>
           </div>
         </div>
@@ -382,9 +398,10 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
         <div className="card">
           <div className="bulk-done">
             <span className="bulk-done__icon"><CheckCircle2 size={34} /></span>
-            <h2>{done.added} {label.singular} eklendi</h2>
+            <h2>{done.added} {label.singular} eklendi{done.updated ? `, ${done.updated} güncellendi` : ''}</h2>
             <p className="muted">
               {entity === 'customers' ? 'Her müşteri için ödeme planı oluşturuldu. ' : ''}
+              {isPkg ? 'Yeni fiyatlar sonraki müşteri kayıtlarında kullanılır; mevcut müşterilerin fiyatları değişmez. ' : ''}
               {done.skipped > 0 ? `${done.skipped} satır (hatalı veya mükerrer) atlandı.` : 'Atlanan satır yok.'}
             </p>
             <div className="row wrap" style={{ justifyContent: 'center' }}>

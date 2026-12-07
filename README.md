@@ -52,7 +52,7 @@ Demo verisini sıfırlamak için: **Ayarlar → Veri → Sıfırla**.
 - Sürükle-bırak **Kanban panosu** ve liste görünümü, kazanma olasılığı, ağırlıklı huni değeri
 - Tek tıkla **müşteriye dönüştürme** (paketler aboneliğe, geçmiş aktiviteler müşteri kartına taşınır)
 
-**Toplu ekleme & içe aktarma** (müşteri ve potansiyel müşteri için ayrı ayrı)
+**Toplu ekleme & içe aktarma** (müşteriler, potansiyel müşteriler ve hizmet paketleri için ayrı ayrı)
 - **Toplu Ekle:** tablo doğrudan açılır; Excel / Google Sheets'ten kopyalanan satırlar **akıllı yapıştırma** ile
   tabloya dökülür. Başlık satırı da kopyalanırsa sütunlar adlarına göre otomatik eşleşir, başlıksız yapıştırmada
   tıklanan hücreden itibaren sırayla doldurulur. "Panodan yapıştır" butonu ve Enter / ok tuşlarıyla gezinme
@@ -64,6 +64,9 @@ Demo verisini sıfırlamak için: **Ayarlar → Veri → Sıfırla**.
 - **Şablon indirme:** Excel şablonunda açılır listeler (şehir, sektör, periyot, durum, kaynak, aşama), paket /
   sertifika kodlarının bulunduğu "Listeler" sayfası ve sütun açıklamaları; ayrıca CSV şablonu
 - Müşteriler için ödeme planı otomatik oluşturulur, işlem denetim kaydına yazılır
+- **Hizmet paketleri:** kod, ad, aylık / yıllık fiyat, açıklama, özellikler (; ile ayrılır), renk, durum. Sistemde
+  kayıtlı bir paket kodu mevcut paketi günceller (boş hücreler mevcut değeri korur), yeni kod yeni paket oluşturur;
+  fiyat değişikliği mevcut müşterilerin kayıtlı fiyatlarını etkilemez
 
 **Sertifikalar** (Hizmetler & Analiz → Sertifikalar)
 - YYS (AEO), Onaylanmış İhracatçı, İzinli Gönderici / Alıcı, DİİB, ISO 9001 / 14001 / 27001 / 22000, CE, TSE, Helal

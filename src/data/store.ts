@@ -292,6 +292,18 @@ export const actions = {
       audit(exists ? 'update' : 'create', 'Paket', p.name),
     ));
   },
+  /** İçe aktarma: kodu sistemde olan paketleri günceller, olmayanları ekler. */
+  bulkUpsertPackages(inputs: (Omit<ServicePackage, 'id' | 'createdAt'> & { id?: string })[], source: 'bulk' | 'import'): { added: number; updated: number } {
+    if (inputs.length === 0) return { added: 0, updated: 0 };
+    const ts = now();
+    const updates = new Map(inputs.filter((p) => p.id).map((p) => [p.id!, p]));
+    const created: ServicePackage[] = inputs.filter((p) => !p.id).map((p) => ({ ...p, id: uid('p_'), createdAt: ts }));
+    set(pipe(
+      (db) => ({ ...db, packages: [...db.packages.map((x) => (updates.has(x.id) ? { ...x, ...updates.get(x.id)!, id: x.id, createdAt: x.createdAt } : x)), ...created] }),
+      audit(updates.size ? 'update' : 'create', 'Paket', `${source === 'import' ? 'İçe aktarma' : 'Toplu ekleme'}: ${created.length} yeni, ${updates.size} güncellenen paket`),
+    ));
+    return { added: created.length, updated: updates.size };
+  },
   deletePackage(id: string): { ok: boolean; error?: string } {
     const used = state.customers.some((c) => c.subscriptions.some((s) => s.packageId === id));
     if (used) return { ok: false, error: 'Bu paket müşterilerde kullanılıyor. Silmek yerine pasif yapabilirsiniz.' };
