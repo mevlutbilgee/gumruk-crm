@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Columns3, Download, List, Plus, Search, Target } from 'lucide-react';
+import { Columns3, Download, List, Plus, Rows3, Search, Target, Upload } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { CITIES, LEAD_SOURCES, LEAD_STAGES, STAGE_MAP } from '@/lib/constants';
 import { useQueryFilters } from '@/lib/hooks';
@@ -58,9 +58,9 @@ export default function Leads() {
   };
 
   const exportCsv = () => downloadCSV('potansiyel-musteriler.csv', [
-    ['Firma', 'Yetkili', 'E-posta', 'Telefon', 'Şehir', 'Sektör', 'Kaynak', 'Aşama', 'Olasılık %', 'İlgilenilen Paketler', 'Tahmini Yıllık Değer', 'Tahmini Kapanış', 'Temsilci'],
+    ['Firma', 'Yetkili', 'E-posta', 'Telefon', 'Şehir', 'Sektör', 'Kaynak', 'Aşama', 'Olasılık %', 'İlgilenilen Paketler', 'Tahmini Yıllık Değer', 'Tahmini Kapanış', 'Sertifikalar', 'Temsilci'],
     ...sorted.map((l) => [l.companyName, l.contactName, l.email, l.phone, l.city, l.sector, LEAD_SOURCES[l.source], STAGE_MAP[l.stage].label, l.probability,
-      l.interests.map((i) => pkgMap.get(i.packageId)?.name).join(' | '), Math.round(leadValue(l, pkgMap)), l.expectedCloseDate ?? '', userMap.get(l.ownerId)?.name ?? '']),
+      l.interests.map((i) => pkgMap.get(i.packageId)?.name).join(' | '), Math.round(leadValue(l, pkgMap)), l.expectedCloseDate ?? '', (l.certificates ?? []).join(', '), userMap.get(l.ownerId)?.name ?? '']),
   ]);
 
   return (
@@ -72,7 +72,11 @@ export default function Leads() {
             { value: 'board', label: <><Columns3 size={14} /> Pano</> }, { value: 'list', label: <><List size={14} /> Liste</> },
           ]} />
           {can('export.data') && <button className="btn btn-secondary" onClick={exportCsv}><Download size={16} /> CSV</button>}
-          {can('leads.create') && <Link to="/leads/new" className="btn btn-primary"><Plus size={16} /> Yeni Aday</Link>}
+          {can('leads.create') && <>
+            <Link to="/leads/import" className="btn btn-secondary"><Upload size={16} /> İçe Aktar</Link>
+            <Link to="/leads/bulk" className="btn btn-secondary"><Rows3 size={16} /> Toplu Ekle</Link>
+            <Link to="/leads/new" className="btn btn-primary"><Plus size={16} /> Yeni Aday</Link>
+          </>}
         </>}
       />
 

@@ -5,7 +5,7 @@
 // şekilde değiştirilebilir (bkz. src/data/supabase.ts ve README).
 // ---------------------------------------------------------------------------
 import { useRef, useSyncExternalStore } from 'react';
-import { DB_VERSION, createSeed } from './seed';
+import { DB_VERSION, assignSeedCertificates, createSeed } from './seed';
 import type {
   Activity, AuditEntry, Customer, Database, EmailLog, Lead, NotificationSettings, Payment, Permission, Role,
   ServicePackage, Task, User, CompanySettings,
@@ -23,6 +23,11 @@ function load(): Database {
     if (raw) {
       const db = JSON.parse(raw) as Database;
       if (db.version === DB_VERSION) return db;
+      if (db.version === 5) {
+        // v5 → v6: sertifika alanı eklendi. Kayıtlar korunur, demo sertifikaları atanır.
+        assignSeedCertificates(db.customers, db.leads);
+        return { ...db, version: DB_VERSION };
+      }
     }
   } catch { /* yoksay */ }
   return createSeed();
@@ -172,6 +177,20 @@ export const actions = {
     ));
     return c;
   },
+  /** Toplu ekleme / içe aktarma: tek seferde yazar, her müşteri için ödeme planı üretir. */
+  bulkAddCustomers(inputs: Omit<Customer, 'id' | 'createdAt' | 'updatedAt'>[], source: 'bulk' | 'import'): number {
+    if (inputs.length === 0) return 0;
+    const ts = now();
+    const created: Customer[] = inputs.map((input) => ({ ...input, id: uid('c_'), createdAt: ts, updatedAt: ts }));
+    const note = source === 'import' ? 'Müşteri kaydı dosyadan içe aktarıldı.' : 'Müşteri kaydı toplu ekleme ile oluşturuldu.';
+    set(pipe(
+      (db) => ({ ...db, customers: [...created, ...db.customers] }),
+      (db) => created.reduce((acc, c) => ({ ...acc, payments: regenerateSchedule(acc, c) }), db),
+      (db) => ({ ...db, activities: [...created.map((c) => ({ id: uid('a_'), entityType: 'customer' as const, entityId: c.id, type: 'system' as const, content: note, userId: me(), createdAt: ts })), ...db.activities] }),
+      audit('create', 'Müşteri', `${created.length} müşteri ${source === 'import' ? 'içe aktarıldı' : 'toplu eklendi'}`),
+    ));
+    return created.length;
+  },
   deleteCustomer(id: string) {
     const c = state.customers.find((x) => x.id === id);
     set(pipe(
@@ -195,6 +214,16 @@ export const actions = {
       audit(exists ? 'update' : 'create', 'Aday', l.companyName),
     ));
     return l;
+  },
+  bulkAddLeads(inputs: Omit<Lead, 'id' | 'createdAt' | 'updatedAt'>[], source: 'bulk' | 'import'): number {
+    if (inputs.length === 0) return 0;
+    const ts = now();
+    const created: Lead[] = inputs.map((input) => ({ ...input, id: uid('l_'), createdAt: ts, updatedAt: ts }));
+    set(pipe(
+      (db) => ({ ...db, leads: [...created, ...db.leads] }),
+      audit('create', 'Aday', `${created.length} potansiyel müşteri ${source === 'import' ? 'içe aktarıldı' : 'toplu eklendi'}`),
+    ));
+    return created.length;
   },
   moveLead(id: string, stage: Lead['stage'], probability: number) {
     const l = state.leads.find((x) => x.id === id);
@@ -220,7 +249,7 @@ export const actions = {
     const c = actions.saveCustomer({
       companyName: l.companyName, sector: l.sector, contactName: l.contactName, contactTitle: l.contactTitle,
       email: l.email, phone: l.phone, city: l.city, taxNumber: '', taxOffice: '', startDate: T, status: 'active',
-      ownerId: l.ownerId, tags: l.tags, notes: l.notes,
+      ownerId: l.ownerId, tags: l.tags, certificates: l.certificates ?? [], notes: l.notes,
       subscriptions: l.interests.map((i) => {
         const pkg = state.packages.find((p) => p.id === i.packageId);
         return {

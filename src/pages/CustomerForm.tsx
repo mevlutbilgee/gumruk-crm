@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Building2, Package, Save, UserRound } from 'lucide-react';
+import { Award, Building2, Package, Save, UserRound } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
-import { CITIES, SECTORS } from '@/lib/constants';
+import { CERTIFICATES, CITIES, SECTORS } from '@/lib/constants';
 import { listPriceFor, today, uid } from '@/lib/utils';
 import type { Customer, CustomerStatus } from '@/data/types';
-import { EmptyState, Field, PageHeader, useToast } from '@/components/ui';
+import { ChipSelect, EmptyState, Field, PageHeader, useToast } from '@/components/ui';
 import PackageLinesEditor, { type PackageLine } from '@/components/PackageLinesEditor';
 
 type Form = Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'subscriptions' | 'tags'> & { tags: string };
@@ -20,10 +20,10 @@ export default function CustomerForm() {
   const users = useDb((d) => d.users.filter((u) => u.active));
 
   const [form, setForm] = useState<Form>(() => existing
-    ? { ...existing, tags: existing.tags.join(', ') }
+    ? { ...existing, certificates: existing.certificates ?? [], tags: existing.tags.join(', ') }
     : {
       companyName: '', taxNumber: '', taxOffice: '', sector: SECTORS[0], contactName: '', contactTitle: '', email: '', phone: '',
-      city: 'İstanbul', district: '', address: '', website: '', startDate: today(), status: 'active', ownerId: user?.id ?? '', tags: '', notes: '',
+      city: 'İstanbul', district: '', address: '', website: '', startDate: today(), status: 'active', ownerId: user?.id ?? '', tags: '', certificates: [], notes: '',
     });
   const [lines, setLines] = useState<PackageLine[]>(() => (existing?.subscriptions ?? []).map((s) => ({
     key: s.id, packageId: s.packageId, billingCycle: s.billingCycle, startDate: s.startDate, discountType: s.discountType,
@@ -164,6 +164,12 @@ export default function CustomerForm() {
           <div className="form-section__desc">Fiyatlar “Hizmet Paketleri” sayfasındaki liste fiyatlarından gelir. Her paket için aylık/yıllık periyot ve müşteriye özel indirim (% veya ₺) girebilirsiniz.</div>
           <PackageLinesEditor lines={lines} onChange={setLines} withStartDate withActive={!!existing} />
           {errors.lines && <div className="error" style={{ color: 'var(--danger)', fontSize: 12, marginTop: 6 }}>{errors.lines}</div>}
+        </div>
+
+        <div className="form-section">
+          <div className="form-section__title"><Award size={16} /> Sertifikalar</div>
+          <div className="form-section__desc">Firmanın sahip olduğu gümrük statüleri, kalite ve ürün belgeleri. Hizmetler & Analiz → Sertifikalar sayfasında listelenir.</div>
+          <ChipSelect value={form.certificates} onChange={(v) => set('certificates', v)} options={CERTIFICATES.map((c) => ({ value: c.code, label: c.short }))} />
         </div>
 
         <div className="form-section">

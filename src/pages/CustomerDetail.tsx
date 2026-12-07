@@ -4,7 +4,7 @@ import { Globe, Mail, MapPin, Pencil, Phone, Trash2 } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { CUSTOMER_STATUS, CYCLE_LABELS } from '@/lib/constants';
 import { cx, fmtDate, fmtMoney, isOverdue, monthlyValue, subscriptionNet } from '@/lib/utils';
-import { Avatar, Badge, EmptyState, PageHeader, useConfirm, useToast } from '@/components/ui';
+import { Avatar, Badge, CertBadges, EmptyState, PageHeader, useConfirm, useToast } from '@/components/ui';
 import PaymentsTable from '@/components/PaymentsTable';
 import ActivityFeed from '@/components/ActivityFeed';
 import TaskList from '@/components/TaskList';
@@ -116,6 +116,7 @@ export default function CustomerDetail() {
                 <dl className="dl">
                   <dt>Yetkili</dt><dd>{c.contactName}{c.contactTitle ? <div className="subtle">{c.contactTitle}</div> : null}</dd>
                   <dt>Sektör</dt><dd>{c.sector}</dd>
+                  <dt>Sertifikalar</dt><dd><CertBadges codes={c.certificates} /></dd>
                   <dt>Vergi no</dt><dd className="num">{c.taxNumber || '—'}</dd>
                   <dt>Vergi dairesi</dt><dd>{c.taxOffice || '—'}</dd>
                   <dt>Adres</dt><dd>{c.address || '—'}</dd>

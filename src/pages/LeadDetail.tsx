@@ -4,7 +4,7 @@ import { ArrowRightLeft, Calendar, Mail, MapPin, Pencil, Phone, Trash2 } from 'l
 import { actions, useDb, usePermissions } from '@/data/store';
 import { CYCLE_LABELS, LEAD_SOURCES, LEAD_STAGES, STAGE_MAP } from '@/lib/constants';
 import { applyDiscount, cx, fmtDate, fmtMoney, listPriceFor } from '@/lib/utils';
-import { Avatar, Badge, EmptyState, PageHeader, useConfirm, useToast } from '@/components/ui';
+import { Avatar, Badge, CertBadges, EmptyState, PageHeader, useConfirm, useToast } from '@/components/ui';
 import ActivityFeed from '@/components/ActivityFeed';
 import TaskList from '@/components/TaskList';
 import { leadValue } from './Leads';
@@ -124,6 +124,7 @@ export default function LeadDetail() {
               <dl className="dl">
                 <dt>Yetkili</dt><dd>{l.contactName}{l.contactTitle && <div className="subtle">{l.contactTitle}</div>}</dd>
                 <dt>Sektör</dt><dd>{l.sector}</dd>
+                  <dt>Sertifikalar</dt><dd><CertBadges codes={l.certificates} /></dd>
                 <dt>Kaynak</dt><dd>{LEAD_SOURCES[l.source]}</dd>
                 <dt>Temsilci</dt><dd>{owner?.name ?? '—'}</dd>
                 <dt>Son güncelleme</dt><dd>{fmtDate(l.updatedAt)}</dd>

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Building2, Package, Save, TrendingUp } from 'lucide-react';
+import { Award, Building2, Package, Save, TrendingUp } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
-import { CITIES, LEAD_SOURCES, LEAD_STAGES, SECTORS, STAGE_MAP } from '@/lib/constants';
+import { CERTIFICATES, CITIES, LEAD_SOURCES, LEAD_STAGES, SECTORS, STAGE_MAP } from '@/lib/constants';
 import { addDays, today } from '@/lib/utils';
 import type { Lead, LeadSource, LeadStage } from '@/data/types';
-import { EmptyState, Field, PageHeader, useToast } from '@/components/ui';
+import { ChipSelect, EmptyState, Field, PageHeader, useToast } from '@/components/ui';
 import PackageLinesEditor, { type PackageLine } from '@/components/PackageLinesEditor';
 
 type Form = Omit<Lead, 'id' | 'createdAt' | 'updatedAt' | 'interests' | 'tags'> & { tags: string };
@@ -17,9 +17,9 @@ export default function LeadForm() {
   const { user } = usePermissions();
   const existing = useDb((d) => d.leads.find((l) => l.id === id));
   const users = useDb((d) => d.users.filter((u) => u.active));
-  const [form, setForm] = useState<Form>(() => existing ? { ...existing, tags: existing.tags.join(', ') } : {
+  const [form, setForm] = useState<Form>(() => existing ? { ...existing, certificates: existing.certificates ?? [], tags: existing.tags.join(', ') } : {
     companyName: '', sector: SECTORS[0], contactName: '', contactTitle: '', email: '', phone: '', city: 'İstanbul',
-    source: 'website', stage: 'new', probability: 10, expectedCloseDate: addDays(today(), 30), ownerId: user?.id ?? '', tags: '', notes: '',
+    source: 'website', stage: 'new', probability: 10, expectedCloseDate: addDays(today(), 30), ownerId: user?.id ?? '', tags: '', certificates: [], notes: '',
   });
   const [lines, setLines] = useState<PackageLine[]>(() => (existing?.interests ?? []).map((i, k) => ({ key: String(k), ...i })));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -115,6 +115,12 @@ export default function LeadForm() {
           <div className="form-section__title"><Package size={16} /> İlgilendiği Paketler & Teklif</div>
           <div className="form-section__desc">Teklif edilecek paketler. Müşteriye dönüştürüldüğünde bu satırlar aboneliğe çevrilir.</div>
           <PackageLinesEditor lines={lines} onChange={setLines} />
+        </div>
+
+        <div className="form-section">
+          <div className="form-section__title"><Award size={16} /> Sertifikalar</div>
+          <div className="form-section__desc">Adayın sahip olduğu statü ve belgeler; müşteriye dönüştürüldüğünde aktarılır.</div>
+          <ChipSelect value={form.certificates} onChange={(v) => set('certificates', v)} options={CERTIFICATES.map((c) => ({ value: c.code, label: c.short }))} />
         </div>
 
         <div className="form-section">

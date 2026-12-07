@@ -1,14 +1,14 @@
 import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Building2, Download, Filter, Plus, Search, X } from 'lucide-react';
+import { Building2, Download, Filter, Plus, Rows3, Search, Upload, X } from 'lucide-react';
 import { useDb, usePermissions } from '@/data/store';
-import { CITIES, CUSTOMER_STATUS, CYCLE_LABELS } from '@/lib/constants';
+import { CERTIFICATES, CERT_MAP, CITIES, CUSTOMER_STATUS, CYCLE_LABELS } from '@/lib/constants';
 import { useQueryFilters } from '@/lib/hooks';
 import { downloadCSV, fmtDate, fmtMoney, matches, monthlyValue, subscriptionNet } from '@/lib/utils';
 import type { Customer } from '@/data/types';
 import { Avatar, Badge, EmptyState, PackagePill, PageHeader, Pagination, SortTh, usePagination, useSort } from '@/components/ui';
 
-const FILTER_KEYS = ['q', 'pkg', 'city', 'status', 'cycle', 'owner', 'from', 'to'] as const;
+const FILTER_KEYS = ['q', 'pkg', 'city', 'status', 'cycle', 'owner', 'cert', 'from', 'to'] as const;
 
 export default function Customers() {
   const { can } = usePermissions();
@@ -27,9 +27,10 @@ export default function Customers() {
     (!f.status || c.status === f.status) &&
     (!f.cycle || c.subscriptions.some((s) => s.billingCycle === f.cycle && s.active)) &&
     (!f.owner || c.ownerId === f.owner) &&
+    (!f.cert || (c.certificates ?? []).includes(f.cert)) &&
     (!f.from || c.startDate >= f.from) &&
     (!f.to || c.startDate <= f.to),
-  ), [customers, f.q, f.pkg, f.city, f.status, f.cycle, f.owner, f.from, f.to]);
+  ), [customers, f.q, f.pkg, f.city, f.status, f.cycle, f.owner, f.cert, f.from, f.to]);
 
   const mrr = (c: Customer) => c.subscriptions.reduce((a, s) => a + monthlyValue(s), 0);
   const { sorted, sort, toggle } = useSort(filtered, { key: 'created', dir: 'desc' }, {
@@ -40,11 +41,12 @@ export default function Customers() {
   const usedCities = useMemo(() => [...new Set([...customers.map((c) => c.city), ...CITIES])].sort((a, b) => a.localeCompare(b, 'tr')), [customers]);
 
   const exportCsv = () => downloadCSV(`musteriler-${new Date().toISOString().slice(0, 10)}.csv`, [
-    ['Firma', 'Vergi No', 'Vergi Dairesi', 'Sektör', 'Yetkili', 'E-posta', 'Telefon', 'Şehir', 'Başlangıç', 'Durum', 'Paketler', 'Aylık Değer (TL)', 'Temsilci'],
+    ['Firma', 'Vergi No', 'Vergi Dairesi', 'Sektör', 'Yetkili', 'E-posta', 'Telefon', 'Şehir', 'Başlangıç', 'Durum', 'Paketler', 'Sertifikalar', 'Aylık Değer (TL)', 'Temsilci'],
     ...sorted.map((c) => [
       c.companyName, c.taxNumber, c.taxOffice, c.sector, c.contactName, c.email, c.phone, c.city, c.startDate,
       CUSTOMER_STATUS[c.status].label,
       c.subscriptions.map((s) => `${pkgMap.get(s.packageId)?.name} (${CYCLE_LABELS[s.billingCycle]}, ${subscriptionNet(s)} TL)`).join(' | '),
+      (c.certificates ?? []).join(', '),
       Math.round(mrr(c)), userMap.get(c.ownerId)?.name ?? '',
     ]),
   ]);
@@ -55,6 +57,7 @@ export default function Customers() {
   if (f.status) chips.push({ k: 'status', label: `Durum: ${CUSTOMER_STATUS[f.status as Customer['status']]?.label}` });
   if (f.cycle) chips.push({ k: 'cycle', label: `Periyot: ${CYCLE_LABELS[f.cycle as 'monthly']}` });
   if (f.owner) chips.push({ k: 'owner', label: `Temsilci: ${userMap.get(f.owner)?.name}` });
+  if (f.cert) chips.push({ k: 'cert', label: `Sertifika: ${CERT_MAP[f.cert]?.short ?? f.cert}` });
   if (f.from) chips.push({ k: 'from', label: `Başlangıç ≥ ${fmtDate(f.from)}` });
   if (f.to) chips.push({ k: 'to', label: `Başlangıç ≤ ${fmtDate(f.to)}` });
 
@@ -65,7 +68,11 @@ export default function Customers() {
         description={`${customers.length} kayıtlı müşteri · filtrelenen ${filtered.length} müşterinin aylık değeri ${fmtMoney(totalMrr)}`}
         actions={<>
           {can('export.data') && <button className="btn btn-secondary" onClick={exportCsv}><Download size={16} /> CSV</button>}
-          {can('customers.create') && <Link to="/customers/new" className="btn btn-primary"><Plus size={16} /> Yeni Müşteri</Link>}
+          {can('customers.create') && <>
+            <Link to="/customers/import" className="btn btn-secondary"><Upload size={16} /> İçe Aktar</Link>
+            <Link to="/customers/bulk" className="btn btn-secondary"><Rows3 size={16} /> Toplu Ekle</Link>
+            <Link to="/customers/new" className="btn btn-primary"><Plus size={16} /> Yeni Müşteri</Link>
+          </>}
         </>}
       />
       <div className="card">
@@ -94,6 +101,10 @@ export default function Customers() {
           <select className="select" value={f.owner} onChange={(e) => set('owner', e.target.value)}>
             <option value="">Tüm temsilciler</option>
             {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+          </select>
+          <select className="select" value={f.cert} onChange={(e) => set('cert', e.target.value)}>
+            <option value="">Tüm sertifikalar</option>
+            {CERTIFICATES.map((c) => <option key={c.code} value={c.code}>{c.short}</option>)}
           </select>
           <div className="date-range" title="Başlangıç tarihi aralığı">
             <input type="date" className="input" value={f.from} onChange={(e) => set('from', e.target.value)} aria-label="Başlangıç (en erken)" />

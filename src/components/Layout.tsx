@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3, Bell, Building2, CalendarClock, CheckSquare, ChevronDown, LayoutDashboard, LogOut, Menu, Moon, Package,
+  Award, BarChart3, Bell, Building2, CalendarClock, CheckSquare, ChevronDown, LayoutDashboard, LogOut, Menu, Moon, Package,
   Search, Settings, Ship, Sun, Target, UserCog, Users, Wallet,
 } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
@@ -61,6 +61,7 @@ export default function Layout() {
     ],
     [
       { to: '/packages', label: 'Hizmet Paketleri', icon: <Package size={18} />, perm: 'packages.view' },
+      { to: '/certificates', label: 'Sertifikalar', icon: <Award size={18} />, perm: 'reports.view' },
       { to: '/reports', label: 'Raporlar', icon: <BarChart3 size={18} />, perm: 'reports.view' },
     ],
     [

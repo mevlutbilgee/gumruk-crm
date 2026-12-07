@@ -52,6 +52,25 @@ Demo verisini sıfırlamak için: **Ayarlar → Veri → Sıfırla**.
 - Sürükle-bırak **Kanban panosu** ve liste görünümü, kazanma olasılığı, ağırlıklı huni değeri
 - Tek tıkla **müşteriye dönüştürme** (paketler aboneliğe, geçmiş aktiviteler müşteri kartına taşınır)
 
+**Toplu ekleme & içe aktarma** (müşteri ve potansiyel müşteri için ayrı ayrı)
+- **Toplu Ekle:** tablo doğrudan açılır; Excel / Google Sheets'ten kopyalanan satırlar **akıllı yapıştırma** ile
+  tabloya dökülür. Başlık satırı da kopyalanırsa sütunlar adlarına göre otomatik eşleşir, başlıksız yapıştırmada
+  tıklanan hücreden itibaren sırayla doldurulur. "Panodan yapıştır" butonu ve Enter / ok tuşlarıyla gezinme
+- **İçe Aktar:** `.xlsx` veya `.csv` dosyası (; , sekme ayraçları, UTF-8 ve Windows-1254 kodlaması) →
+  sütun eşleştirme (otomatik tanıma + elle düzeltme) → aynı tabloda kontrol → kaydet
+- Her hücre anında doğrulanır (zorunlu alan, 81 il, paket ve sertifika kodları, tarih, e-posta, vergi no, indirim
+  sınırları, temsilci); hatalı hücreler kırmızı, sorun listesine tıklayınca ilgili hücreye gidilir
+- Sistemde zaten kayıtlı veya dosyada tekrar eden firmalar işaretlenir ("Mükerrerleri atla")
+- **Şablon indirme:** Excel şablonunda açılır listeler (şehir, sektör, periyot, durum, kaynak, aşama), paket /
+  sertifika kodlarının bulunduğu "Listeler" sayfası ve sütun açıklamaları; ayrıca CSV şablonu
+- Müşteriler için ödeme planı otomatik oluşturulur, işlem denetim kaydına yazılır
+
+**Sertifikalar** (Hizmetler & Analiz → Sertifikalar)
+- YYS (AEO), Onaylanmış İhracatçı, İzinli Gönderici / Alıcı, DİİB, ISO 9001 / 14001 / 27001 / 22000, CE, TSE, Helal
+- Müşteri ve aday formlarında seçilir, kartlarda rozet olarak görünür; müşteri listesinde sertifika filtresi
+- Sertifika kartına tıklanınca o sertifikaya sahip firmalar tablo halinde listelenir (müşteri / aday ayrımı,
+  arama, sıralama, CSV)
+
 **Ödemeler & bildirimler**
 - Abonelik periyoduna göre **otomatik ödeme planı** (12 ay ileri)
 - Yaklaşan / gecikmiş / ödenen sekmeleri, tahsilat kaydı (yöntem, tarih, fatura no), geri alma
@@ -76,18 +95,20 @@ Demo verisini sıfırlamak için: **Ayarlar → Veri → Sıfırla**.
 ```
 src/
   data/        types.ts (domain modeli), seed.ts (hayali veri), store.ts (depo + aksiyonlar), supabase.ts
-  lib/         constants.ts (roller, yetkiler, etiketler), utils.ts (tarih/para/fiyat), digest.ts (e-posta şablonu)
+  lib/         constants.ts (roller, yetkiler, sertifikalar), utils.ts (tarih/para/fiyat), digest.ts (e-posta şablonu),
+               bulk.ts (içe aktarma: sütun tanımları, CSV/Excel okuma, doğrulama, şablonlar)
   components/  Layout, ui (Modal, Toast, Badge…), PackageLinesEditor, PaymentsTable, ActivityFeed, Task*
   pages/       Dashboard, Customers, CustomerForm/Detail, Leads, LeadForm/Detail, Payments, Packages,
-               Tasks, Reports, Users, Settings, Login
+               Tasks, Reports, Certificates, BulkImport, Users, Settings, Login
   styles/      global.css (token tabanlı tasarım sistemi, açık/koyu tema)
 supabase/migrations/0001_init.sql   Tablolar, enum'lar, RLS politikaları, ödeme planı trigger'ı
+supabase/migrations/0002_certificates.sql   Sertifika sütunları, GIN indeksleri, v_certificate_holders görünümü
 workers/payment-reminder/           Cloudflare Worker (cron) — ödeme özet e-postası (Resend)
 ```
 
 ## Supabase'e geçiş
 
-1. Supabase projesi oluşturun, `supabase/migrations/0001_init.sql` dosyasını çalıştırın
+1. Supabase projesi oluşturun, `supabase/migrations/` altındaki dosyaları sırayla çalıştırın
    (`supabase db push` veya SQL Editor).
 2. `.env.example` → `.env` kopyalayın, `VITE_DATA_MODE=supabase` ve URL/anon key'i girin.
 3. `src/data/store.ts` içindeki `actions` fonksiyonları aynı imzayla Supabase çağrılarına

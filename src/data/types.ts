@@ -93,6 +93,8 @@ export interface Customer {
   status: CustomerStatus;
   ownerId: ID;
   tags: string[];
+  /** Sahip olunan sertifika kodları (bkz. CERTIFICATES) */
+  certificates: string[];
   notes?: string;
   subscriptions: Subscription[];
   createdAt: string;
@@ -125,6 +127,7 @@ export interface Lead {
   interests: LeadInterest[];
   ownerId: ID;
   tags: string[];
+  certificates: string[];
   notes?: string;
   lostReason?: string;
   convertedCustomerId?: ID;

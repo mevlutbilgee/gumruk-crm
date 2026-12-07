@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, ChevronLeft, ChevronRight, Inbox, X, XCircle } from 'lucide-react';
-import type { Tone } from '@/lib/constants';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Award, CheckCircle2, ChevronLeft, ChevronRight, Inbox, X, XCircle } from 'lucide-react';
+import { CERT_MAP, type Tone } from '@/lib/constants';
 import { colorFor, cx, initials } from '@/lib/utils';
 import type { ServicePackage } from '@/data/types';
 
@@ -253,5 +254,24 @@ export function Forbidden() {
     <div className="card">
       <EmptyState icon={<XCircle size={24} />} title="Bu sayfaya erişim yetkiniz yok" text="Gerekli yetki için sistem yöneticinize başvurun." />
     </div>
+  );
+}
+
+// ---------------- Sertifika rozetleri ----------------
+export function CertBadges({ codes, link = true, max }: { codes?: string[]; link?: boolean; max?: number }) {
+  const list = (codes ?? []).filter((c) => CERT_MAP[c]);
+  if (list.length === 0) return <span className="subtle">—</span>;
+  const shown = max ? list.slice(0, max) : list;
+  return (
+    <span className="cert-badges">
+      {shown.map((code) => {
+        const c = CERT_MAP[code];
+        const body = <><Award size={12} />{c.short}</>;
+        return link
+          ? <Link key={code} to={`/certificates?cert=${code}`} className="cert-badge" style={{ ['--cert' as string]: c.color }} title={c.name} onClick={(e) => e.stopPropagation()}>{body}</Link>
+          : <span key={code} className="cert-badge" style={{ ['--cert' as string]: c.color }} title={c.name}>{body}</span>;
+      })}
+      {max && list.length > max && <span className="subtle" style={{ fontSize: 12 }}>+{list.length - max}</span>}
+    </span>
   );
 }

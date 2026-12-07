@@ -2,10 +2,40 @@ import type {
   ActivityType, BillingCycle, CustomerStatus, LeadSource, LeadStage, Permission, Role, TaskPriority,
 } from '@/data/types';
 
-export const CITIES = [
+/** Demo verisinin üretildiği şehirler (seed çıktısı sabit kalsın diye ayrı tutulur). */
+export const SEED_CITIES = [
   'Adana', 'Ankara', 'Antalya', 'Bursa', 'Denizli', 'Edirne', 'Gaziantep', 'Hatay', 'İstanbul', 'İzmir',
   'Kayseri', 'Kocaeli', 'Konya', 'Manisa', 'Mersin', 'Samsun', 'Tekirdağ', 'Trabzon', 'Van', 'Zonguldak',
 ];
+
+/** Türkiye'nin 81 ili */
+export const CITIES = [
+  'Adana', 'Adıyaman', 'Afyonkarahisar', 'Ağrı', 'Aksaray', 'Amasya', 'Ankara', 'Antalya', 'Ardahan', 'Artvin',
+  'Aydın', 'Balıkesir', 'Bartın', 'Batman', 'Bayburt', 'Bilecik', 'Bingöl', 'Bitlis', 'Bolu', 'Burdur', 'Bursa',
+  'Çanakkale', 'Çankırı', 'Çorum', 'Denizli', 'Diyarbakır', 'Düzce', 'Edirne', 'Elazığ', 'Erzincan', 'Erzurum',
+  'Eskişehir', 'Gaziantep', 'Giresun', 'Gümüşhane', 'Hakkari', 'Hatay', 'Iğdır', 'Isparta', 'İstanbul', 'İzmir',
+  'Kahramanmaraş', 'Karabük', 'Karaman', 'Kars', 'Kastamonu', 'Kayseri', 'Kırıkkale', 'Kırklareli', 'Kırşehir',
+  'Kilis', 'Kocaeli', 'Konya', 'Kütahya', 'Malatya', 'Manisa', 'Mardin', 'Mersin', 'Muğla', 'Muş', 'Nevşehir',
+  'Niğde', 'Ordu', 'Osmaniye', 'Rize', 'Sakarya', 'Samsun', 'Siirt', 'Sinop', 'Sivas', 'Şanlıurfa', 'Şırnak',
+  'Tekirdağ', 'Tokat', 'Trabzon', 'Tunceli', 'Uşak', 'Van', 'Yalova', 'Yozgat', 'Zonguldak',
+];
+
+/** Dış ticaret firmalarının sahip olabileceği sertifika / statüler. */
+export const CERTIFICATES: { code: string; name: string; short: string; group: 'Gümrük' | 'Kalite' | 'Ürün'; color: string; description: string }[] = [
+  { code: 'YYS', short: 'YYS (AEO)', name: 'Yetkilendirilmiş Yükümlü Sertifikası', group: 'Gümrük', color: '#2563eb', description: 'Gümrük işlemlerinde basitleştirme ve güvenlik kolaylıkları sağlayan AEO statüsü.' },
+  { code: 'OI', short: 'Onaylanmış İhracatçı', name: 'Onaylanmış İhracatçı Statüsü', group: 'Gümrük', color: '#0891b2', description: 'Menşe beyanını fatura üzerinde yapabilme yetkisi.' },
+  { code: 'IG', short: 'İzinli Gönderici', name: 'İzinli Gönderici Statüsü', group: 'Gümrük', color: '#7c3aed', description: 'Transit rejimde eşyayı kendi tesisinden gönderebilme yetkisi.' },
+  { code: 'IA', short: 'İzinli Alıcı', name: 'İzinli Alıcı Statüsü', group: 'Gümrük', color: '#9333ea', description: 'Transit eşyayı kendi tesisinde teslim alabilme yetkisi.' },
+  { code: 'DIIB', short: 'DİİB', name: 'Dahilde İşleme İzin Belgesi', group: 'Gümrük', color: '#0d9488', description: 'İhracat amaçlı ithalatta vergisiz girdi temini.' },
+  { code: 'ISO9001', short: 'ISO 9001', name: 'ISO 9001 Kalite Yönetim Sistemi', group: 'Kalite', color: '#16a34a', description: 'Kalite yönetim sistemi standardı.' },
+  { code: 'ISO14001', short: 'ISO 14001', name: 'ISO 14001 Çevre Yönetim Sistemi', group: 'Kalite', color: '#65a30d', description: 'Çevre yönetim sistemi standardı.' },
+  { code: 'ISO27001', short: 'ISO 27001', name: 'ISO 27001 Bilgi Güvenliği', group: 'Kalite', color: '#4f46e5', description: 'Bilgi güvenliği yönetim sistemi standardı.' },
+  { code: 'ISO22000', short: 'ISO 22000', name: 'ISO 22000 Gıda Güvenliği', group: 'Kalite', color: '#ea580c', description: 'Gıda güvenliği yönetim sistemi standardı.' },
+  { code: 'CE', short: 'CE', name: 'CE Uygunluk İşareti', group: 'Ürün', color: '#db2777', description: 'AB pazarı için ürün uygunluk işareti.' },
+  { code: 'TSE', short: 'TSE', name: 'TSE Belgesi', group: 'Ürün', color: '#dc2626', description: 'Türk Standartları Enstitüsü ürün belgesi.' },
+  { code: 'HELAL', short: 'Helal', name: 'Helal Sertifikası', group: 'Ürün', color: '#ca8a04', description: 'Helal uygunluk belgesi.' },
+];
+export const CERT_MAP = Object.fromEntries(CERTIFICATES.map((c) => [c.code, c])) as Record<string, (typeof CERTIFICATES)[number]>;
 
 export const SECTORS = [
   'Tekstil', 'Otomotiv Yan Sanayi', 'Gıda', 'Kimya', 'Makine', 'Elektronik', 'Mobilya', 'İnşaat Malzemeleri',

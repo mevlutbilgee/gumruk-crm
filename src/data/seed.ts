@@ -1,13 +1,13 @@
 // Hayali (demo) veri üreticisi. Deterministik PRNG kullanır; tarihler "bugün"e
 // göre göreli üretilir ki demo her zaman güncel görünsün.
-import { CITIES, DEFAULT_ROLE_PERMISSIONS, LEAD_STAGES, SECTORS } from '@/lib/constants';
+import { CERTIFICATES, DEFAULT_ROLE_PERMISSIONS, LEAD_STAGES, SECTORS, SEED_CITIES } from '@/lib/constants';
 import { addDays, addMonths, buildSchedule, listPriceFor, today, uid } from '@/lib/utils';
 import type {
   Activity, ActivityType, AuditEntry, BillingCycle, Customer, Database, Lead, LeadSource, Payment,
   ServicePackage, Subscription, Task, User,
 } from './types';
 
-export const DB_VERSION = 5;
+export const DB_VERSION = 6;
 
 function mulberry32(a: number) {
   return () => {
@@ -71,7 +71,7 @@ export function createSeed(): Database {
   const titles = ['Dış Ticaret Müdürü', 'Satın Alma Müdürü', 'Genel Müdür', 'Finans Müdürü', 'Lojistik Sorumlusu', 'İhracat Uzmanı'];
   const taxOffices: Record<string, string> = { 'İstanbul': 'Kozyatağı', 'İzmir': 'Karşıyaka', 'Ankara': 'Çankaya', 'Mersin': 'Uray', 'Bursa': 'Nilüfer', 'Kocaeli': 'Tepecik' };
   const tagPool = ['VIP', 'Yoğun Hacim', 'AEO Adayı', 'Yeni', 'Sözleşme Yenileme', 'Çok Şubeli'];
-  const weightedCities = ['İstanbul', 'İstanbul', 'İstanbul', 'İzmir', 'İzmir', 'Mersin', 'Mersin', 'Kocaeli', 'Bursa', 'Ankara', ...CITIES];
+  const weightedCities = ['İstanbul', 'İstanbul', 'İstanbul', 'İzmir', 'İzmir', 'Mersin', 'Mersin', 'Kocaeli', 'Bursa', 'Ankara', ...SEED_CITIES];
   const slug = (s: string) => s.toLocaleLowerCase('tr-TR').replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ş/g, 's').replace(/ü/g, 'u').replace(/[^a-z0-9]/g, '');
 
   const customers: Customer[] = [];
@@ -123,7 +123,7 @@ export function createSeed(): Database {
       ownerId: pick(owners),
       tags: chance(0.5) ? [pick(tagPool)] : [],
       notes: chance(0.3) ? 'Aylık hacim yüksek; beyanname süreleri kritik.' : undefined,
-      subscriptions,
+      subscriptions, certificates: [],
       createdAt, updatedAt: createdAt,
     });
 
@@ -166,7 +166,7 @@ export function createSeed(): Database {
         packageId: pk.id, billingCycle: chance(0.6) ? 'monthly' : 'yearly',
         discountType: 'percent', discountValue: chance(0.3) ? pick([5, 10]) : 0,
       })),
-      ownerId: pick(owners),
+      ownerId: pick(owners), certificates: [],
       tags: chance(0.35) ? [pick(['Sıcak', 'Fuar 2026', 'Fiyat Hassas', 'Kurumsal'])] : [],
       notes: chance(0.4) ? 'Mevcut müşavirlik firmasından memnun değil, teklif bekliyor.' : undefined,
       lostReason: stage.key === 'lost' ? pick(['Fiyat', 'Rakip firma ile devam', 'Bütçe ertelendi']) : undefined,
@@ -217,6 +217,9 @@ export function createSeed(): Database {
     { id: uid('au_'), userId: 'u_acc', action: 'payment', entity: 'Ödeme', entityLabel: `${customers[5].companyName} tahsilatı`, createdAt: iso(addDays(T, -1)) },
   ];
 
+  // ----- Sertifikalar (ayrı PRNG: diğer demo verisini değiştirmez) -----
+  assignSeedCertificates(customers, leads);
+
   return {
     version: DB_VERSION,
     users, packages, customers, leads, payments, activities, tasks, audit,
@@ -231,4 +234,27 @@ export function createSeed(): Database {
       address: 'Halkalı Gümrük Müdürlüğü Karşısı, Küçükçekmece / İstanbul', taxNumber: '1234567890', currency: 'TRY', vatRate: 20,
     },
   };
+}
+
+/** Demo müşteri/adaylarına sektöre uygun sertifikalar atar (deterministik). */
+export function assignSeedCertificates(customers: Customer[], leads: Lead[]) {
+  const r = mulberry32(777);
+  const sectorCerts: Record<string, string[]> = {
+    'Gıda': ['ISO22000', 'HELAL', 'TSE'], 'Tarım': ['ISO22000', 'HELAL'], 'Elektronik': ['CE', 'TSE', 'ISO27001'],
+    'Makine': ['CE', 'TSE'], 'Medikal': ['CE', 'ISO9001'], 'Kimya': ['ISO14001'], 'Enerji': ['ISO14001', 'CE'],
+    'E-ticaret': ['ISO27001'], 'Lojistik': ['ISO27001', 'IG', 'IA'], 'Otomotiv Yan Sanayi': ['CE', 'ISO14001'],
+  };
+  const certsFor = (sector: string, strength: number) => {
+    const out = new Set<string>();
+    if (r() < 0.55 * strength) out.add('ISO9001');
+    if (r() < 0.3 * strength) out.add('YYS');
+    if (r() < 0.35 * strength) out.add('OI');
+    if (r() < 0.12 * strength) out.add('IG');
+    if (r() < 0.08 * strength) out.add('IA');
+    if (r() < 0.2 * strength) out.add('DIIB');
+    for (const c of sectorCerts[sector] ?? []) if (r() < 0.5 * strength) out.add(c);
+    return CERTIFICATES.map((c) => c.code).filter((c) => out.has(c));
+  };
+  customers.forEach((c) => { c.certificates = certsFor(c.sector, 1); });
+  leads.forEach((l) => { l.certificates = certsFor(l.sector, 0.6); });
 }
