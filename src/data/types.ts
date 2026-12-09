@@ -28,7 +28,8 @@ export type Permission =
   | 'users.manage'
   | 'settings.manage'
   | 'audit.view'
-  | 'export.data';
+  | 'export.data'
+  | 'messages.send';
 
 export interface User {
   id: ID;
@@ -98,6 +99,8 @@ export interface Customer {
   notes?: string;
   /** Fatura/tahsilat eşleştirmede kullanılan diğer adlar (örn. "İSBA") */
   aliases?: string[];
+  /** Toplu bilgilendirme e-postalarına dahil edilmez */
+  emailOptOut?: boolean;
   subscriptions: Subscription[];
   createdAt: string;
   updatedAt: string;
@@ -131,6 +134,8 @@ export interface Lead {
   lastContactDate?: string;
   lastMeetingDate?: string;
   profile?: Partial<Record<LeadQuestionKey, boolean>>;
+  /** Toplu bilgilendirme e-postalarına dahil edilmez */
+  emailOptOut?: boolean;
   sector: string;
   contactName: string;
   contactTitle?: string;
@@ -253,10 +258,60 @@ export interface EmailLog {
   id: ID;
   to: string[];
   subject: string;
-  html: string;
-  kind: 'digest' | 'invite' | 'test' | 'reminder';
+  /** Tam HTML (özet e-postaları). Toplu/otomatik e-postalarda yer kazanmak için yalnızca `text` saklanır. */
+  html?: string;
+  text?: string;
+  kind: 'digest' | 'invite' | 'test' | 'reminder' | 'campaign' | 'automation';
   status: 'sent' | 'simulated' | 'failed';
+  error?: string;
+  campaignId?: ID;
+  automationId?: AutomationKind;
+  entityType?: 'customer' | 'lead';
+  entityId?: ID;
   createdAt: string;
+}
+
+/** Kayıtlı e-posta şablonu. Metinde {{firmaAdi}} gibi değişkenler kullanılır. */
+export interface EmailTemplate {
+  id: ID;
+  name: string;
+  subject: string;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type MessageAudience = 'customers' | 'leads';
+
+/** Toplu gönderim kaydı: her alıcıya ayrı e-posta gider. */
+export interface EmailCampaign {
+  id: ID;
+  subject: string;
+  body: string;
+  audience: MessageAudience;
+  recipientCount: number;
+  sentCount: number;
+  failedCount: number;
+  status: 'sent' | 'simulated' | 'partial' | 'failed';
+  createdBy: ID;
+  createdAt: string;
+}
+
+export type AutomationKind = 'payment_upcoming' | 'payment_overdue' | 'invoice_created' | 'monthly_statement' | 'welcome_customer';
+
+/** Otomatik bilgilendirme kuralı */
+export interface EmailAutomation {
+  id: AutomationKind;
+  enabled: boolean;
+  /** Gün parametresi: vadeden kaç gün önce / kaç gün gecikince / ayın kaçında */
+  days: number;
+  subject: string;
+  body: string;
+  /** Etkinleştirilme anı: yalnızca bundan sonraki kayıtlar (yeni müşteri, yeni fatura) için gönderilir */
+  enabledAt?: string;
+  lastRunAt?: string;
+  /** Gönderilmiş iş anahtarları (aynı kişiye aynı konu için ikinci kez gönderilmez) */
+  sent: string[];
 }
 
 export interface CompanySettings {
@@ -282,6 +337,9 @@ export interface Database {
   tasks: Task[];
   audit: AuditEntry[];
   emails: EmailLog[];
+  templates: EmailTemplate[];
+  campaigns: EmailCampaign[];
+  automations: EmailAutomation[];
   rolePermissions: Record<Role, Permission[]>;
   notification: NotificationSettings;
   company: CompanySettings;

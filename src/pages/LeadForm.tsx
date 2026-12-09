@@ -84,7 +84,10 @@ export default function LeadForm() {
             <Field label="İlgili kişi"><input className="input" value={form.contactName} onChange={(e) => set('contactName', e.target.value)} /></Field>
             <Field label="Ünvan"><input className="input" value={form.contactTitle ?? ''} onChange={(e) => set('contactTitle', e.target.value)} /></Field>
             <Field label="Telefon"><input className="input" value={form.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
-            <Field label="E-posta" error={errors.email}><input className="input" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} /></Field>
+            <Field label="E-posta" error={errors.email}>
+              <input className="input" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
+              <label className="check" style={{ marginTop: 6, fontSize: 12.5 }}><input type="checkbox" checked={!!form.emailOptOut} onChange={(e) => set('emailOptOut', e.target.checked)} /> Toplu bilgilendirme e-postası almak istemiyor</label>
+            </Field>
             <Field label="Referans kişi/kaynak"><input className="input" value={form.reference ?? ''} onChange={(e) => set('reference', e.target.value)} placeholder="Örn. Fuar, Ahmet Bey" /></Field>
             <Field label="Kaynak türü">
               <select className="select" value={form.source} onChange={(e) => set('source', e.target.value as LeadSource)}>

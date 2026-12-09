@@ -134,6 +134,7 @@ export default function CustomerForm() {
             </Field>
             <Field label="E-posta" error={errors.email}>
               <input className={`input ${errors.email ? 'invalid' : ''}`} type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
+              <label className="check" style={{ marginTop: 6, fontSize: 12.5 }}><input type="checkbox" checked={!!form.emailOptOut} onChange={(e) => set('emailOptOut', e.target.checked)} /> Toplu bilgilendirme e-postası almak istemiyor</label>
             </Field>
             <Field label="Telefon">
               <input className="input" value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="0212 000 00 00" />

@@ -5,13 +5,15 @@
 // şekilde değiştirilebilir (bkz. src/data/supabase.ts ve README).
 // ---------------------------------------------------------------------------
 import { useRef, useSyncExternalStore } from 'react';
-import { DB_VERSION, createSeed, migrateV7 } from './seed';
+import { DB_VERSION, createSeed, migrateV7, migrateV8 } from './seed';
 import type {
-  Activity, AuditEntry, Customer, Database, EmailLog, Invoice, Lead, NotificationSettings, Payment, Permission, Receipt, Role,
+  Activity, AuditEntry, AutomationKind, Customer, Database, EmailAutomation, EmailCampaign, EmailLog, EmailTemplate, MessageAudience, Invoice, Lead, NotificationSettings, Payment, Permission, Receipt, Role,
   ServicePackage, Task, User, CompanySettings,
 } from './types';
 import { addMonths, buildSchedule, today, uid } from '@/lib/utils';
 import { buildDigest } from '@/lib/digest';
+import { automationJobs, customerContext, makeHelpers, recipientsFor, renderTemplate, toEmailHtml, trimSent, validEmail } from '@/lib/messaging';
+import { deliver, MAIL_LIVE, type OutgoingMail } from '@/lib/mailer';
 import { ADMIN_PASSWORD_HASH, hashPassword, sessionToken } from '@/lib/auth';
 
 const KEY = 'gumruk-crm-db';
@@ -24,7 +26,8 @@ function load(): Database {
       const db = JSON.parse(raw) as Database;
       if (db.version === DB_VERSION) return db;
       // v8: aday takip alanları + fatura/tahsilat (cari) kayıtları; mevcut veri korunur.
-      if (db.version === 7) return migrateV7(db);
+      if (db.version === 8) return migrateV8(db);
+      if (db.version === 7) return migrateV8(migrateV7(db));
       // v6 ve öncesi: hizmet kataloğu değişti; demo verisi yeniden üretilir.
     }
   } catch { /* yoksay */ }
@@ -132,6 +135,9 @@ function regenerateSchedule(db: Database, c: Customer): Payment[] {
   }
   return [...kept, ...fresh];
 }
+
+const EMAIL_LOG_MAX = 1000;
+let automationsRunning = false;
 
 // ---------------- Aksiyonlar ----------------
 export const actions = {
@@ -475,7 +481,110 @@ export const actions = {
     set(pipe((db) => ({ ...db, company: c }), audit('settings', 'Firma', 'Firma bilgileri güncellendi')));
   },
   logEmail(e: Omit<EmailLog, 'id' | 'createdAt' | 'status'>) {
-    set((db) => ({ ...db, emails: [{ ...e, id: uid('e_'), status: 'simulated' as const, createdAt: now() }, ...db.emails].slice(0, 200) }));
+    set((db) => ({ ...db, emails: [{ ...e, id: uid('e_'), status: 'simulated' as const, createdAt: now() }, ...db.emails].slice(0, EMAIL_LOG_MAX) }));
+  },
+
+  // ---- E-posta şablonları ----
+  saveTemplate(input: Omit<EmailTemplate, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): EmailTemplate {
+    const exists = input.id ? state.templates.find((t) => t.id === input.id) : undefined;
+    const t: EmailTemplate = exists ? { ...exists, ...input, id: exists.id, updatedAt: now() } : { ...input, id: uid('tpl_'), createdAt: now(), updatedAt: now() };
+    set(pipe((db) => ({ ...db, templates: exists ? db.templates.map((x) => (x.id === t.id ? t : x)) : [...db.templates, t] }),
+      audit(exists ? 'update' : 'create', 'E-posta şablonu', t.name)));
+    return t;
+  },
+  deleteTemplate(id: string) {
+    const t = state.templates.find((x) => x.id === id);
+    set(pipe((db) => ({ ...db, templates: db.templates.filter((x) => x.id !== id) }), audit('delete', 'E-posta şablonu', t?.name ?? id)));
+  },
+
+  /**
+   * Toplu bilgilendirme e-postası: seçilen her alıcıya kendi bilgileriyle doldurulmuş
+   * AYRI bir e-posta gönderilir (ortak alıcı / CC yok). Alıcının kartına aktivite düşer.
+   */
+  async sendCampaign(
+    input: { audience: MessageAudience; ids: string[]; subject: string; body: string },
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<EmailCampaign> {
+    const pool = new Map(recipientsFor(state, input.audience).map((r) => [r.id, r]));
+    const list = input.ids.map((id) => pool.get(id)).filter((r): r is NonNullable<typeof r> => !!r && validEmail(r.email) && !r.optOut);
+    const rendered = list.map((r) => {
+      const subject = renderTemplate(input.subject, r.ctx).text.replace(/\s+/g, ' ').trim();
+      const text = renderTemplate(input.body, r.ctx).text;
+      return { r, subject, text };
+    });
+    const mails: OutgoingMail[] = rendered.map((x) => ({ to: x.r.email, subject: x.subject, text: x.text, html: toEmailHtml(x.text, state.company), replyTo: state.company.email }));
+    const results = await deliver(mails, onProgress);
+    const sentCount = results.filter((x) => x.ok).length;
+    const failedCount = results.length - sentCount;
+    const c: EmailCampaign = {
+      id: uid('cmp_'), subject: input.subject, body: input.body, audience: input.audience, recipientCount: list.length, sentCount, failedCount,
+      status: !MAIL_LIVE ? 'simulated' : failedCount === 0 ? 'sent' : sentCount === 0 ? 'failed' : 'partial', createdBy: me(), createdAt: now(),
+    };
+    const ts = now();
+    const logs: EmailLog[] = rendered.map((x, i) => ({
+      id: uid('e_'), to: [x.r.email], subject: x.subject, text: x.text, kind: 'campaign', campaignId: c.id,
+      status: results[i].simulated ? 'simulated' : results[i].ok ? 'sent' : 'failed', error: results[i].error,
+      entityType: x.r.entityType, entityId: x.r.id, createdAt: ts,
+    }));
+    const acts: Activity[] = rendered.filter((_, i) => results[i].ok).map((x) => ({
+      id: uid('a_'), entityType: x.r.entityType, entityId: x.r.id, type: 'email', userId: me(), createdAt: ts,
+      content: `Toplu e-posta gönderildi: “${x.subject}” (${x.r.email})`,
+    }));
+    set(pipe((db) => ({
+      ...db, campaigns: [c, ...db.campaigns].slice(0, 200), emails: [...logs, ...db.emails].slice(0, EMAIL_LOG_MAX), activities: [...acts, ...db.activities],
+    }), audit('email', 'Toplu e-posta', `${input.subject} · ${sentCount}/${list.length} alıcı`)));
+    return c;
+  },
+
+  // ---- Otomatik bildirimler ----
+  saveAutomation(a: EmailAutomation) {
+    const prev = state.automations.find((x) => x.id === a.id);
+    const next: EmailAutomation = { ...a, enabledAt: a.enabled && !prev?.enabled ? now() : a.enabledAt };
+    set(pipe((db) => ({ ...db, automations: db.automations.map((x) => (x.id === a.id ? next : x)) }),
+      audit('settings', 'Otomatik bildirim', `${a.id} ${a.enabled ? 'etkin' : 'kapalı'}`)));
+  },
+  /**
+   * Etkin kuralların bugün göndermesi gereken e-postalarını gönderir. Aynı iş (ödeme, fatura,
+   * ay) için ikinci kez gönderilmez. Demo modda uygulama açılışında; canlıda Worker cron'unda çalışır.
+   */
+  async runAutomations(only?: AutomationKind): Promise<{ sent: number; failed: number }> {
+    if (automationsRunning) return { sent: 0, failed: 0 };
+    automationsRunning = true;
+    try {
+      let sent = 0; let failed = 0;
+      const h = makeHelpers(state);
+      for (const a of state.automations) {
+        if (only ? a.id !== only : !a.enabled) continue;
+        const jobs = automationJobs(state, a).filter((j) => validEmail(j.customer.email));
+        if (jobs.length === 0) { set((db) => ({ ...db, automations: db.automations.map((x) => (x.id === a.id ? { ...x, lastRunAt: now() } : x)) })); continue; }
+        const rendered = jobs.map((j) => {
+          const ctx = customerContext(j.customer, h, j.extra);
+          return { j, subject: renderTemplate(a.subject, ctx).text.replace(/\s+/g, ' ').trim(), text: renderTemplate(a.body, ctx).text };
+        });
+        const results = await deliver(rendered.map((x) => ({ to: x.j.customer.email.trim(), subject: x.subject, text: x.text, html: toEmailHtml(x.text, state.company), replyTo: state.company.email })));
+        const ts = now();
+        const okKeys = rendered.filter((_, i) => results[i].ok).map((x) => x.j.key);
+        sent += okKeys.length; failed += results.length - okKeys.length;
+        const logs: EmailLog[] = rendered.map((x, i) => ({
+          id: uid('e_'), to: [x.j.customer.email.trim()], subject: x.subject, text: x.text, kind: 'automation', automationId: a.id,
+          status: results[i].simulated ? 'simulated' : results[i].ok ? 'sent' : 'failed', error: results[i].error,
+          entityType: 'customer', entityId: x.j.customer.id, createdAt: ts,
+        }));
+        const acts: Activity[] = rendered.filter((_, i) => results[i].ok).map((x) => ({
+          id: uid('a_'), entityType: 'customer', entityId: x.j.customer.id, type: 'email', userId: 'system', createdAt: ts,
+          content: `Otomatik e-posta: “${x.subject}”`,
+        }));
+        set((db) => ({
+          ...db,
+          automations: db.automations.map((x) => (x.id === a.id ? { ...x, lastRunAt: ts, sent: trimSent([...x.sent, ...okKeys]) } : x)),
+          emails: [...logs, ...db.emails].slice(0, EMAIL_LOG_MAX),
+          activities: [...acts, ...db.activities],
+        }));
+      }
+      return { sent, failed };
+    } finally {
+      automationsRunning = false;
+    }
   },
   /** Ödeme özet e-postasını oluşturur ve (mock modda) e-posta kaydına yazar. */
   sendDigest(kind: 'digest' | 'test' = 'digest') {
@@ -488,6 +597,7 @@ export const actions = {
    * gönderilmesi gerekiyorsa gönderir. Prod'da bu işi Cloudflare Worker cron'u yapar.
    */
   runScheduler() {
+    void actions.runAutomations();
     const n = state.notification;
     if (!n.enabled || n.recipients.length === 0) return;
     const T = new Date();

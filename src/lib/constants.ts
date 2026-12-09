@@ -88,6 +88,9 @@ export const PERMISSION_GROUPS: { group: string; items: { key: Permission; label
     { key: 'tasks.view', label: 'Görüntüle' },
     { key: 'tasks.manage', label: 'Oluştur / düzenle' },
   ] },
+  { group: 'İletişim', items: [
+    { key: 'messages.send', label: 'Toplu e-posta gönder' },
+  ] },
   { group: 'Yönetim', items: [
     { key: 'users.manage', label: 'Kullanıcı yönetimi' },
     { key: 'settings.manage', label: 'Ayarlar & bildirimler' },

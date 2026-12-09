@@ -830,3 +830,58 @@ a.cert-badge:hover { background: color-mix(in srgb, var(--cert) 20%, transparent
   .acct-summary { grid-template-columns: 1fr 1fr; }
   .acct-summary b { font-size: 16px; }
 }
+
+/* WhatsApp */
+.wa-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; width: 22px; height: 22px; border-radius: 999px;
+  color: #fff; background: #25d366; vertical-align: middle; flex-shrink: 0; text-decoration: none; transition: filter .15s, transform .15s; }
+.wa-btn:hover { filter: brightness(.93); transform: translateY(-1px); text-decoration: none; }
+.wa-btn--label { width: auto; height: 24px; padding: 0 9px 0 7px; font-size: 12px; font-weight: 600; }
+.company-cell__sub .wa-btn, .kcard .wa-btn { width: 19px; height: 19px; margin-left: 4px; }
+.phone-wa { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.phone-wa .wa-btn { margin-left: 4px; }
+
+/* ---------- Toplu e-posta ---------- */
+.msg-layout { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: start; }
+.msg-layout > .card { position: sticky; top: 76px; }
+.msg-selbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-2); flex-wrap: wrap; }
+.msg-send { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; flex-wrap: wrap; }
+.msg-body { font-family: inherit; line-height: 1.55; min-height: 220px; resize: vertical; }
+.row-disabled td { opacity: .55; }
+.table--compact td, .table--compact th { padding-top: 8px; padding-bottom: 8px; }
+.var-picker { border: 1px dashed var(--border); border-radius: var(--radius); padding: 10px 12px; background: var(--surface-2); display: grid; gap: 8px; }
+.var-picker__hint { font-size: 12px; color: var(--text-3); }
+.var-picker__hint code, .callout code { font-size: 11.5px; background: var(--surface-3); padding: 1px 5px; border-radius: 4px; margin: 0 2px; }
+.var-picker__group { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.var-picker__label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); min-width: 92px; }
+.var-chip { border: 1px solid var(--border); background: var(--surface); border-radius: 6px; padding: 3px 7px; font-size: 11.5px; cursor: pointer;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--primary-text); display: inline-flex; gap: 6px; align-items: baseline; }
+.var-chip span { font-family: inherit; font-family: Inter, system-ui, sans-serif; color: var(--text-3); font-size: 11px; }
+.var-chip:hover { border-color: var(--primary); background: var(--primary-soft); }
+.mail-preview { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.mail-preview__head { padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--surface-2); font-size: 13px; display: grid; gap: 3px; word-break: break-word; }
+.mail-preview .email-frame { border: 0; border-radius: 0; width: 100%; height: 440px; display: block; background: #f1f5f9; }
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.tpl-card { padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+.tpl-card__name { font-weight: 650; }
+.tpl-card__subject { font-size: 13px; color: var(--text-2); }
+.tpl-card__body { font-size: 12.5px; color: var(--text-3); white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; flex: 1; }
+.tpl-card__vars { display: flex; flex-wrap: wrap; gap: 4px; }
+.tpl-card__foot { margin-top: 6px; }
+.tpl-edit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.auto-card--on { border-color: color-mix(in srgb, var(--success) 45%, var(--border)); }
+.auto-card h3 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.auto-row { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-end; }
+.auto-stat { display: grid; gap: 3px; font-size: 13px; padding-bottom: 6px; }
+.auto-stat .subtle { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; }
+.auto-jobs { max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; font-size: 12.5px; display: grid; gap: 4px; background: var(--surface-2); }
+.auto-subject { font-size: 13px; }
+.text-danger { color: var(--danger); }
+@media (max-width: 1100px) {
+  .msg-layout { grid-template-columns: 1fr; }
+  .msg-layout > .card { position: static; }
+}
+@media (max-width: 760px) {
+  .tpl-edit { grid-template-columns: 1fr; }
+  .var-picker__label { min-width: 0; width: 100%; }
+  .mail-preview .email-frame { height: 380px; }
+}

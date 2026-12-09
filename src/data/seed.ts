@@ -2,12 +2,13 @@
 // göre göreli üretilir ki demo her zaman güncel görünsün.
 import { BANK_ACCOUNTS, CERTIFICATES, DEFAULT_ROLE_PERMISSIONS, LEAD_PLANNING, LEAD_SOURCES, LEAD_STAGES, SECTORS, SEED_CITIES } from '@/lib/constants';
 import { addDays, addMonths, buildSchedule, listPriceFor, today, uid } from '@/lib/utils';
+import { DEFAULT_AUTOMATIONS, DEFAULT_TEMPLATES } from '@/lib/messaging';
 import type {
   Activity, ActivityType, AuditEntry, BillingCycle, Customer, Database, Invoice, Lead, LeadSource, Payment, Receipt,
   ServicePackage, Subscription, Task, User,
 } from './types';
 
-export const DB_VERSION = 8;
+export const DB_VERSION = 9;
 
 function mulberry32(a: number) {
   return () => {
@@ -212,6 +213,7 @@ export function createSeed(): Database {
     version: DB_VERSION,
     users, packages, customers, leads, payments, invoices, receipts, activities, tasks, audit,
     emails: [],
+    ...messagingSeed(),
     rolePermissions: structuredClone(DEFAULT_ROLE_PERMISSIONS),
     notification: {
       enabled: true, frequency: 'daily', sendHour: 9, monthlyDay: 1, daysAhead: 7, includeOverdue: true,
@@ -308,6 +310,22 @@ export function seedFinance(customers: Customer[], payments: Payment[]): { invoi
     if (r() < 0.6) receipts.push({ id: `rc_op_${c.id}`, customerId: c.id, payerName: c.companyName, amount: Math.round(amount / 2), date: addDays(first, 20) < T ? addDays(first, 20) : T, account: pick(BANK_ACCOUNTS), createdAt: ts });
   });
   return { invoices, receipts };
+}
+
+export function messagingSeed() {
+  const ts = new Date().toISOString();
+  return {
+    templates: DEFAULT_TEMPLATES.map((t) => ({ ...t, createdAt: ts, updatedAt: ts })),
+    campaigns: [],
+    automations: structuredClone(DEFAULT_AUTOMATIONS),
+  };
+}
+
+/** v8 → v9: e-posta şablonları, toplu gönderim ve otomatik bildirimler; "Toplu e-posta" yetkisi admin/müdüre eklenir. */
+export function migrateV8(db: Database): Database {
+  const rp = { ...db.rolePermissions };
+  for (const r of ['admin', 'manager'] as const) if (!rp[r].includes('messages.send')) rp[r] = [...rp[r], 'messages.send'];
+  return { ...db, version: DB_VERSION, ...messagingSeed(), rolePermissions: rp };
 }
 
 /** v7 → v8: mevcut veriyi korur; aday takip alanları ve demo cari hareketleri eklenir. */

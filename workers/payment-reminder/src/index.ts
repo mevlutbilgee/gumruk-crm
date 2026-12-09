@@ -13,6 +13,61 @@ export interface Env {
   TIMEZONE: string;
   /** Manuel tetikleme için ayrı bir gizli anahtar */
   RUN_TOKEN?: string;
+  /** Panelin adresi (CORS), örn. https://mevlutbilgee.github.io */
+  ALLOWED_ORIGIN?: string;
+}
+
+// ---------------------------------------------------------------------------
+// POST /send — panelden gelen toplu / otomatik bilgilendirme e-postaları.
+// Her mesaj TEK alıcılıdır (CC/BCC yok); Resend batch API ile 100'lük paketler halinde
+// gönderilir. İstek, Supabase oturum belirteciyle (Bearer) doğrulanır ve kullanıcının
+// rolünde 'messages.send' yetkisi aranır.
+// ---------------------------------------------------------------------------
+interface OutMsg { to: string; subject: string; html: string; text?: string; replyTo?: string }
+
+function cors(env: Env, res: Response) {
+  const h = new Headers(res.headers);
+  h.set('Access-Control-Allow-Origin', env.ALLOWED_ORIGIN ?? '*');
+  h.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  h.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  return new Response(res.body, { status: res.status, headers: h });
+}
+
+async function authorize(env: Env, req: Request): Promise<{ userId: string } | null> {
+  const auth = req.headers.get('Authorization') ?? '';
+  if (!auth.startsWith('Bearer ')) return null;
+  const u = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: auth } });
+  if (!u.ok) return null;
+  const { id } = (await u.json()) as { id: string };
+  const [p] = await sb<{ role: string; active: boolean }[]>(env, `profiles?id=eq.${id}&select=role,active`);
+  if (!p?.active) return null;
+  const [rp] = await sb<{ permissions: string[] }[]>(env, `role_permissions?role=eq.${p.role}&select=permissions`);
+  return p.role === 'admin' || rp?.permissions.includes('messages.send') ? { userId: id } : null;
+}
+
+async function sendBatch(env: Env, msgs: OutMsg[]) {
+  const results: { ok: boolean; id?: string; error?: string }[] = [];
+  for (let i = 0; i < msgs.length; i += 100) {
+    const chunk = msgs.slice(i, i + 100);
+    const res = await fetch('https://api.resend.com/emails/batch', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(chunk.map((m) => ({ from: env.MAIL_FROM, to: [m.to], subject: m.subject, html: m.html, text: m.text, reply_to: m.replyTo }))),
+    });
+    if (!res.ok) { const e = await res.text(); results.push(...chunk.map(() => ({ ok: false, error: e.slice(0, 300) }))); continue; }
+    const data = (await res.json()) as { data: { id: string }[] };
+    results.push(...chunk.map((_, j) => ({ ok: true, id: data.data?.[j]?.id })));
+  }
+  return results;
+}
+
+async function handleSend(env: Env, req: Request) {
+  const who = await authorize(env, req);
+  if (!who) return Response.json({ error: 'Yetkisiz' }, { status: 401 });
+  const body = (await req.json()) as { messages?: OutMsg[] };
+  const msgs = (body.messages ?? []).filter((m) => m && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.to) && m.subject && m.html);
+  if (msgs.length === 0 || msgs.length > 500) return Response.json({ error: 'Geçersiz istek (1-500 mesaj)' }, { status: 400 });
+  return Response.json({ results: await sendBatch(env, msgs) });
 }
 
 interface Settings {
@@ -104,6 +159,10 @@ export default {
   // Manuel tetikleme: POST /run  (Authorization: Bearer <RUN_TOKEN>)
   async fetch(req: Request, env: Env) {
     const url = new URL(req.url);
+    if (url.pathname === '/send') {
+      if (req.method === 'OPTIONS') return cors(env, new Response(null, { status: 204 }));
+      if (req.method === 'POST') return cors(env, await handleSend(env, req).catch((e) => Response.json({ error: String(e) }, { status: 500 })));
+    }
     if (req.method === 'POST' && url.pathname === '/run') {
       if (!env.RUN_TOKEN || req.headers.get('Authorization') !== `Bearer ${env.RUN_TOKEN}`) return new Response('Unauthorized', { status: 401 });
       return Response.json(await run(env, true));

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
+import { PhoneWithWhatsApp } from '@/components/Contact';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Globe, Mail, MapPin, Pencil, Phone, Trash2 } from 'lucide-react';
+import { Globe, Mail, MapPin, Pencil, Send, Trash2 } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { CUSTOMER_STATUS, CYCLE_LABELS } from '@/lib/constants';
 import { cx, fmtDate, fmtMoney, isOverdue, monthlyValue, subscriptionNet, today } from '@/lib/utils';
@@ -63,11 +64,12 @@ export default function CustomerDetail() {
             <div className="profile__meta">
               <span><MapPin size={14} /> {c.city}{c.district ? ` / ${c.district}` : ''}</span>
               {c.email && <span><Mail size={14} /> <a href={`mailto:${c.email}`}>{c.email}</a></span>}
-              {c.phone && <span><Phone size={14} /> <a href={`tel:${c.phone}`}>{c.phone}</a></span>}
+              {c.phone && <PhoneWithWhatsApp phone={c.phone} />}
               {c.website && <span><Globe size={14} /> {c.website}</span>}
             </div>
           </div>
           <div className="row">
+            {can('messages.send') && c.email && <button className="btn btn-secondary" onClick={() => navigate('/messages?tab=compose', { state: { audience: 'customers', ids: [c.id] } })}><Send size={15} /> E-posta gönder</button>}
             {can('customers.edit') && <Link to={`/customers/${c.id}/edit`} className="btn btn-secondary"><Pencil size={15} /> Düzenle</Link>}
             {can('customers.delete') && <button className="btn btn-danger-ghost" onClick={remove}><Trash2 size={15} /> Sil</button>}
           </div>

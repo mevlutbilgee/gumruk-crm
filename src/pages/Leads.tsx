@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
+import { WhatsAppButton } from '@/components/Contact';
 import { Link, useNavigate } from 'react-router-dom';
-import { Columns3, Download, List, Plus, Rows3, Search, Target, Upload } from 'lucide-react';
+import { Columns3, Download, List, Plus, Rows3, Search, Send, Target, Upload } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { CITIES, LEAD_FOLLOW_STATUSES, LEAD_PLANNING, LEAD_QUESTIONS, LEAD_SOURCES, LEAD_STAGES, STAGE_MAP } from '@/lib/constants';
 import { useQueryFilters } from '@/lib/hooks';
@@ -83,6 +84,8 @@ export default function Leads() {
             { value: 'board', label: <><Columns3 size={14} /> Pano</> }, { value: 'list', label: <><List size={14} /> Liste</> },
           ]} />
           {can('export.data') && <button className="btn btn-secondary" onClick={exportCsv}><Download size={16} /> CSV</button>}
+          {can('messages.send') && <button className="btn btn-secondary" title="Filtrelenen adaylara toplu e-posta"
+            onClick={() => navigate('/messages?tab=compose', { state: { audience: 'leads', ids: filtered.map((l) => l.id) } })}><Send size={16} /> E-posta</button>}
           {can('leads.create') && <>
             <Link to="/leads/import" className="btn btn-secondary"><Upload size={16} /> İçe Aktar</Link>
             <Link to="/leads/bulk" className="btn btn-secondary"><Rows3 size={16} /> Toplu Ekle</Link>
@@ -146,7 +149,7 @@ export default function Leads() {
                         onDragStart={() => setDragId(l.id)} onDragEnd={() => { setDragId(null); setOverStage(null); }}
                         onClick={() => navigate(`/leads/${l.id}`)}>
                         <div className="kcard__title">{l.companyName}</div>
-                        <div className="subtle">{[l.contactName, l.city].filter(Boolean).join(' · ')}</div>
+                        <div className="subtle">{[l.contactName, l.city].filter(Boolean).join(' · ')} <WhatsAppButton phone={l.phone} /></div>
                         {(l.followStatus || l.planning) && (
                           <div className="row wrap gap-sm" style={{ marginTop: 6 }}>
                             {l.followStatus && <Badge tone={followTone(l.followStatus)}>{l.followStatus}</Badge>}
@@ -192,7 +195,7 @@ export default function Leads() {
                       <tr key={l.id} className="clickable" onClick={() => navigate(`/leads/${l.id}`)}>
                         <td><div className="company-cell"><Avatar name={l.companyName} /><div>
                           <div className="company-cell__name">{l.companyName}</div>
-                          <div className="company-cell__sub">{[l.leadCode && `#${l.leadCode}`, l.contactName, l.contactTitle, l.sector].filter(Boolean).join(' · ')}</div>
+                          <div className="company-cell__sub">{[l.leadCode && `#${l.leadCode}`, l.contactName, l.contactTitle, l.sector].filter(Boolean).join(' · ')} <WhatsAppButton phone={l.phone} /></div>
                         </div></div></td>
                         <td>{l.city || '—'}{l.district && <div className="subtle">{l.district}</div>}</td>
                         <td>{l.followStatus ? <Badge tone={followTone(l.followStatus)}>{l.followStatus}</Badge> : <span className="subtle">—</span>}</td>

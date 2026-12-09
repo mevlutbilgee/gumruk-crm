@@ -146,3 +146,20 @@ export function downloadCSV(filename: string, rows: (string | number)[][]) {
 }
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
+
+/**
+ * Telefon numarasını WhatsApp'ın uluslararası biçimine çevirir (yalnızca rakam, ülke kodu dahil).
+ * "0532 111 22 33", "532 111 2233", "+90 (532) …", "0090…" → "905321112233". Tanınmazsa null.
+ */
+export function waNumber(phone?: string): string | null {
+  if (!phone) return null;
+  const plus = phone.trim().startsWith('+');
+  let d = phone.replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  else if (!plus && d.length === 11 && d.startsWith('0')) d = `90${d.slice(1)}`;
+  else if (!plus && d.length === 10 && /^[2-5]/.test(d)) d = `90${d}`;
+  if (d.startsWith('90') && d.length !== 12) return null;
+  return d.length >= 10 && d.length <= 15 ? d : null;
+}
+/** WhatsApp sohbet bağlantısı (metin eklenmez): https://wa.me/905321112233 */
+export const waLink = (phone?: string) => { const n = waNumber(phone); return n ? `https://wa.me/${n}` : null; };

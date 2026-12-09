@@ -18,6 +18,7 @@ import Tasks from './pages/Tasks';
 import Reports from './pages/Reports';
 import UsersPage from './pages/Users';
 import SettingsPage from './pages/Settings';
+import Messages from './pages/Messages';
 import BulkImport from './pages/BulkImport';
 import Certificates from './pages/Certificates';
 import Finance, { AccountDetail } from './pages/Finance';
@@ -71,6 +72,7 @@ export default function App() {
         <Route path="certificates" element={<Guard perm="reports.view"><Certificates /></Guard>} />
         <Route path="reports" element={<Guard perm="reports.view"><Reports /></Guard>} />
         <Route path="users" element={<Guard perm="users.manage"><UsersPage /></Guard>} />
+        <Route path="messages" element={<Guard perm="messages.send"><Messages /></Guard>} />
         <Route path="settings" element={<Guard perm="settings.manage"><SettingsPage /></Guard>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

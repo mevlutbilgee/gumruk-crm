@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Award, BarChart3, Bell, Building2, CalendarClock, CheckSquare, ChevronDown, FileText, LayoutDashboard, LogOut, Menu, Moon, Package,
-  Scale, Search, Settings, Ship, Sun, Target, UserCog, Users, Wallet,
+  Scale, Search, Send, Settings, Ship, Sun, Target, UserCog, Users, Wallet,
 } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { DATA_MODE } from '@/data/supabase';
@@ -57,6 +57,7 @@ export default function Layout() {
       { to: '/customers', label: 'Müşteriler', icon: <Building2 size={18} />, perm: 'customers.view' },
       { to: '/leads', label: 'Potansiyel Müşteriler', icon: <Target size={18} />, perm: 'leads.view', count: leadCount },
       { to: '/tasks', label: 'Görevler', icon: <CheckSquare size={18} />, perm: 'tasks.view', count: openTasks || undefined },
+      { to: '/messages', label: 'Toplu E-posta', icon: <Send size={18} />, perm: 'messages.send' },
     ],
     [
       { to: '/finance', label: 'Cari Bakiye', icon: <Scale size={18} />, perm: 'payments.view' },

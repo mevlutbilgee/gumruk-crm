@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
+import { PhoneWithWhatsApp } from '@/components/Contact';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowRightLeft, Calendar, Mail, MapPin, Pencil, Phone, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, Calendar, Mail, MapPin, Pencil, Send, Trash2 } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { CYCLE_LABELS, LEAD_QUESTIONS, LEAD_SOURCES, LEAD_STAGES, STAGE_MAP } from '@/lib/constants';
 import { applyDiscount, cx, fmtDate, fmtMoney, listPriceFor } from '@/lib/utils';
@@ -59,11 +60,12 @@ export default function LeadDetail() {
               {l.leadCode && <span className="num">#{l.leadCode}</span>}
               <span><MapPin size={14} /> {l.city || '—'}{l.district ? ` / ${l.district}` : ''}</span>
               {l.email && <span><Mail size={14} /> <a href={`mailto:${l.email}`}>{l.email}</a></span>}
-              {l.phone && <span><Phone size={14} /> {l.phone}</span>}
+              {l.phone && <PhoneWithWhatsApp phone={l.phone} />}
               <span><Calendar size={14} /> Kayıt: {fmtDate(l.createdAt)}</span>
             </div>
           </div>
           <div className="row wrap">
+            {can('messages.send') && l.email && !l.convertedCustomerId && <button className="btn btn-secondary" onClick={() => navigate('/messages?tab=compose', { state: { audience: 'leads', ids: [l.id] } })}><Send size={15} /> E-posta gönder</button>}
             {l.convertedCustomerId ? (
               <Link to={`/customers/${l.convertedCustomerId}`} className="btn btn-secondary">Müşteri kartına git</Link>
             ) : can('customers.create') && l.stage !== 'lost' && (

@@ -102,6 +102,24 @@ Demo verisini sıfırlamak için: **Ayarlar → Veri → Sıfırla**.
   Müşteri kartında **Cari Hesap** sekmesi
 - Faturalar ve Tahsilatlar listeleri: arama, tarih aralığı, senaryo / hesap filtreleri, hesap bazında toplamlar
 
+**WhatsApp & Toplu E-posta**
+- Müşteri ve aday kartlarında, listelerde telefonun yanında **WhatsApp** butonu: `https://wa.me/90…` sohbetini açar
+  (metin eklenmez). Numara Türkiye biçimine çevrilir (0532… / 532… / +90…); tanınmayan numarada buton görünmez
+- **Toplu E-posta** sayfası: müşteri veya potansiyel müşteri seçilir (durum, il, hizmet, cari bakiyesi olanlar
+  filtreleri; Müşteriler/Adaylar listesindeki "E-posta" butonu filtrelenen kayıtları getirir). **Her alıcıya ayrı
+  e-posta** gider — ortak alıcı, CC/BCC yok
+- Metinde değişkenler: `{{firmaAdi}}`, `{{yetkili}}`, `{{unvan}}`, `{{il}}`, `{{hizmetler}}`, `{{temsilci}}`,
+  `{{cariBakiye}}`, `{{gecikenTutar}}`, `{{sonrakiOdemeTarihi}}`, `{{bugun}}`, `{{sirketAdi}}`… (İngilizce yazımlar da
+  çalışır: `{{customerName}}`, `{{contactName}}`). Boş olabilecek alana varsayılan: `{{yetkili|Yetkili}}`
+- Kişi kişi önizleme, boş kalacak alan ve tanınmayan değişken uyarıları, şablon kaydetme, gönderim geçmişi; gönderim
+  müşteri kartına aktivite olarak düşer. "Toplu bilgilendirme e-postası almak istemiyor" işaretli kayıtlar atlanır
+- **Otomatik bildirimler:** ödeme hatırlatma (vadeden N gün önce), gecikmiş ödeme (N gün sonra), yeni fatura,
+  aylık cari bakiye, hoş geldiniz. Her kural açılıp kapatılır, metni düzenlenir, "şu an kime gidecek" listesi görülür;
+  aynı ödeme/fatura/ay için ikinci kez gönderilmez
+- **Gerçek gönderim:** `VITE_MAIL_ENDPOINT` tanımlı değilse (demo) e-postalar simüle edilip E-posta Kayıtları'na
+  yazılır. Tanımlıysa panel mesajları Worker'ın `POST /send` ucuna gönderir; Worker Supabase oturumunu ve
+  `messages.send` yetkisini doğrulayıp Resend ile gönderir (alan adı doğrulaması ve SPF/DKIM gerekir)
+
 **Ödeme planı & bildirimler**
 - Abonelik periyoduna göre **otomatik ödeme planı** (12 ay ileri) — beklenen ödemeler
 - Yaklaşan / gecikmiş / ödenen sekmeleri, tahsilat kaydı (yöntem, tarih, fatura no; istenirse cariye tahsilat olarak
@@ -137,7 +155,8 @@ supabase/migrations/0001_init.sql   Tablolar, enum'lar, RLS politikaları, ödem
 supabase/migrations/0002_certificates.sql   Sertifika sütunları, GIN indeksleri, v_certificate_holders görünümü
 supabase/migrations/0003_services.sql       17 hizmet çeşidi; eski 5 paket pasife alınır
 supabase/migrations/0004_finance_leads.sql  Aday takip alanları, faturalar, tahsilatlar, müşteri diğer adları, bakiye görünümü
-workers/payment-reminder/           Cloudflare Worker (cron) — ödeme özet e-postası (Resend)
+supabase/migrations/0005_messaging.sql      E-posta şablonları, toplu gönderimler, otomatik bildirim kuralları
+workers/payment-reminder/           Cloudflare Worker — cron ile ödeme özeti; POST /send ile toplu/otomatik e-posta (Resend)
 ```
 
 ## Supabase'e geçiş

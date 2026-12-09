@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
+import { WhatsAppButton } from '@/components/Contact';
 import { Link, useNavigate } from 'react-router-dom';
-import { Building2, Download, Filter, Plus, Rows3, Search, Upload, X } from 'lucide-react';
+import { Building2, Download, Filter, Plus, Rows3, Search, Send, Upload, X } from 'lucide-react';
 import { useDb, usePermissions } from '@/data/store';
 import { CERTIFICATES, CERT_MAP, CITIES, CUSTOMER_STATUS, CYCLE_LABELS } from '@/lib/constants';
 import { useQueryFilters } from '@/lib/hooks';
@@ -69,6 +70,8 @@ export default function Customers() {
         description={`${customers.length} kayıtlı müşteri · filtrelenen ${filtered.length} müşterinin aylık değeri ${fmtMoney(totalMrr)}`}
         actions={<>
           {can('export.data') && <button className="btn btn-secondary" onClick={exportCsv}><Download size={16} /> CSV</button>}
+          {can('messages.send') && <button className="btn btn-secondary" title="Filtrelenen müşterilere toplu e-posta"
+            onClick={() => navigate('/messages?tab=compose', { state: { audience: 'customers', ids: filtered.map((c) => c.id) } })}><Send size={16} /> E-posta</button>}
           {can('customers.create') && <>
             <Link to="/customers/import" className="btn btn-secondary"><Upload size={16} /> İçe Aktar</Link>
             <Link to="/customers/bulk" className="btn btn-secondary"><Rows3 size={16} /> Toplu Ekle</Link>
@@ -149,7 +152,7 @@ export default function Customers() {
                             <Avatar name={c.companyName} />
                             <div style={{ minWidth: 0 }}>
                               <div className="company-cell__name">{c.companyName}</div>
-                              <div className="company-cell__sub">{c.contactName} · {c.sector}</div>
+                              <div className="company-cell__sub">{c.contactName} · {c.sector} <WhatsAppButton phone={c.phone} /></div>
                             </div>
                           </div>
                         </td>

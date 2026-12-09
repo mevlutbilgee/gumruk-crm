@@ -4,6 +4,7 @@ import { actions, getDb, useDb } from '@/data/store';
 import { ALL_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS as DEFAULTS, PERMISSION_GROUPS, ROLE_LABELS } from '@/lib/constants';
 import { buildDigest } from '@/lib/digest';
 import { cx, fmtDateTime, timeAgo } from '@/lib/utils';
+import { toEmailHtml } from '@/lib/messaging';
 import type { CompanySettings, EmailLog, NotificationSettings, Role } from '@/data/types';
 import { Avatar, Badge, EmptyState, Field, Modal, PageHeader, Pagination, Segmented, Switch, useConfirm, usePagination, useToast } from '@/components/ui';
 
@@ -132,10 +133,11 @@ function EmailsTab() {
   const emails = useDb((d) => d.emails);
   const pg = usePagination(emails, 12);
   const [view, setView] = useState<EmailLog | null>(null);
-  const kinds: Record<EmailLog['kind'], string> = { digest: 'Özet', test: 'Test', invite: 'Davet', reminder: 'Hatırlatma' };
+  const kinds: Record<EmailLog['kind'], string> = { digest: 'Özet', test: 'Test', invite: 'Davet', reminder: 'Hatırlatma', campaign: 'Toplu', automation: 'Otomatik' };
+  const company = useDb((d) => d.company);
   return (
     <div className="card">
-      {emails.length === 0 ? <EmptyState icon={<Mail size={22} />} title="Henüz e-posta yok" text="Bildirimler sekmesinden test e-postası gönderebilirsiniz." /> : (
+      {emails.length === 0 ? <EmptyState icon={<Mail size={22} />} title="Henüz e-posta yok" text="Bildirimler sekmesinden test e-postası, Toplu E-posta sayfasından bilgilendirme gönderebilirsiniz." /> : (
         <>
           <div className="table-wrap">
             <table className="table">
@@ -156,7 +158,8 @@ function EmailsTab() {
         </>
       )}
       <Modal open={!!view} onClose={() => setView(null)} size="lg" title={view?.subject} subtitle={view && `${view.to.join(', ')} · ${fmtDateTime(view.createdAt)}`}>
-        {view && <iframe className="email-frame" title="e-posta" srcDoc={view.html} />}
+        {view?.error && <div className="callout tone-danger" style={{ marginBottom: 12 }}>Gönderim hatası: {view.error}</div>}
+        {view && <iframe className="email-frame" title="e-posta" srcDoc={view.html ?? toEmailHtml(view.text ?? '', company)} />}
       </Modal>
     </div>
   );
