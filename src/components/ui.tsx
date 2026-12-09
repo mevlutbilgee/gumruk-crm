@@ -1,8 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Award, CheckCircle2, ChevronLeft, ChevronRight, Inbox, X, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Award, Check, CheckCircle2, Search, ChevronLeft, ChevronRight, Inbox, X, XCircle } from 'lucide-react';
 import { CERT_MAP, type Tone } from '@/lib/constants';
-import { colorFor, cx, initials } from '@/lib/utils';
+import { colorFor, cx, initials, matches } from '@/lib/utils';
 import type { ServicePackage } from '@/data/types';
 
 export function Badge({ tone = 'neutral', dot, children }: { tone?: Tone; dot?: boolean; children: ReactNode }) {
@@ -273,5 +273,58 @@ export function CertBadges({ codes, link = true, max }: { codes?: string[]; link
       })}
       {max && list.length > max && <span className="subtle" style={{ fontSize: 12 }}>+{list.length - max}</span>}
     </span>
+  );
+}
+
+// ---------------- Çoklu seçimli filtre ----------------
+export function MultiSelectFilter({ label, allLabel, options, value, onChange }: {
+  label: string; allLabel: string; options: { value: string; label: string; sub?: string; color?: string }[];
+  value: string[]; onChange: (v: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', h); document.addEventListener('keydown', k);
+    return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k); };
+  }, [open]);
+  const sel = new Set(value);
+  const shown = options.filter((o) => matches(q, o.label, o.sub));
+  const text = value.length === 0 ? allLabel
+    : value.length === 1 ? options.find((o) => o.value === value[0])?.label ?? allLabel
+    : `${label}: ${value.length} seçili`;
+  return (
+    <div className="ms-filter" ref={ref}>
+      <button type="button" className={cx('select ms-filter__btn', value.length > 0 && 'active')} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="listbox">
+        <span className="ms-filter__text">{text}</span>
+      </button>
+      {open && (
+        <div className="popover ms-filter__pop" role="listbox" aria-multiselectable="true">
+          <div className="filters__search ms-filter__search"><Search size={14} /><input className="input" autoFocus placeholder={`${label} ara…`} value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <div className="ms-filter__list">
+            {shown.map((o) => {
+              const on = sel.has(o.value);
+              return (
+                <button type="button" key={o.value} role="option" aria-selected={on} className={cx('ms-filter__opt', on && 'on')}
+                  onClick={() => onChange(on ? value.filter((v) => v !== o.value) : [...value, o.value])}>
+                  <span className="ms-filter__box">{on && <Check size={12} strokeWidth={3} />}</span>
+                  {o.color && <span className="dot" style={{ background: o.color }} />}
+                  <span className="ms-filter__label">{o.label}</span>
+                  {o.sub && <span className="subtle" style={{ fontSize: 11.5 }}>{o.sub}</span>}
+                </button>
+              );
+            })}
+            {shown.length === 0 && <div className="subtle" style={{ padding: '8px 10px' }}>Sonuç yok.</div>}
+          </div>
+          <div className="ms-filter__foot">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange([])} disabled={value.length === 0}>Temizle</button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpen(false)}>Tamam</button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

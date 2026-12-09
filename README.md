@@ -37,6 +37,12 @@ Demo verisini sıfırlamak için: **Ayarlar → Veri → Sıfırla**.
 
 ## Özellikler
 
+**Hizmetler** (Hizmet Paketleri sayfasında yönetilir; fiyatlar örnek değerdir)
+- DİİB, YYS, İzinli Gönderici, YFR, OKSB, Sonradan Kontrol, Gümrük Danışmanlığı / Davası, Gümrük Müşavirliği, YGM,
+  İhracat Teşvikleri, Yatırım Teşvik, KOSGEB, Tarife Kontenjanı, Turquality, Yeşil Dönüşüm, Nihai Kullanım, Kalkınma Ajansı
+- Müşteri ve aday formlarında açılır **Hizmetler** bölümünden kutucuklarla **çoklu seçim**; her hizmet için periyot ve indirim
+- Müşteri ve aday listelerinde **çoklu seçimli hizmet filtresi** (seçilenlerden herhangi birini alanlar)
+
 **Müşteriler**
 - Firma adı, vergi no/dairesi, sektör, yetkili, iletişim, şehir/ilçe/adres, başlangıç tarihi, durum, temsilci, etiket, not
 - Birden çok **hizmet paketi (iş kalemi)**; her biri için **aylık / yıllık** periyot ve başlangıç tarihi
@@ -106,6 +112,7 @@ src/
   styles/      global.css (token tabanlı tasarım sistemi, açık/koyu tema)
 supabase/migrations/0001_init.sql   Tablolar, enum'lar, RLS politikaları, ödeme planı trigger'ı
 supabase/migrations/0002_certificates.sql   Sertifika sütunları, GIN indeksleri, v_certificate_holders görünümü
+supabase/migrations/0003_services.sql       17 hizmet çeşidi; eski 5 paket pasife alınır
 workers/payment-reminder/           Cloudflare Worker (cron) — ödeme özet e-postası (Resend)
 ```
 

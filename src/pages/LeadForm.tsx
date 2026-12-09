@@ -112,8 +112,8 @@ export default function LeadForm() {
         </div>
 
         <div className="form-section">
-          <div className="form-section__title"><Package size={16} /> İlgilendiği Paketler & Teklif</div>
-          <div className="form-section__desc">Teklif edilecek paketler. Müşteriye dönüştürüldüğünde bu satırlar aboneliğe çevrilir.</div>
+          <div className="form-section__title"><Package size={16} /> İlgilendiği Hizmetler & Teklif</div>
+          <div className="form-section__desc">İlgilendiği hizmetleri işaretleyin; birden fazla seçilebilir. Müşteriye dönüştürüldüğünde bu satırlar aboneliğe çevrilir.</div>
           <PackageLinesEditor lines={lines} onChange={setLines} />
         </div>
 

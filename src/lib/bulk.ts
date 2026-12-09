@@ -120,7 +120,7 @@ const common = {
   phone: { key: 'phone', header: 'Telefon', aliases: ['Tel', 'Telefon No', 'GSM', 'Cep'], hint: 'Serbest biçim.', example: '0212 555 10 20', width: 140, text: true },
   city: { key: 'city', header: 'Şehir', required: true, aliases: ['İl', 'Sehir', 'City'], hint: "Türkiye'nin 81 ilinden biri.", example: 'İstanbul', width: 120, options: () => CITIES },
   sector: { key: 'sector', header: 'Sektör', aliases: ['Sektor', 'Faaliyet Alanı'], hint: 'Listeden seçin; farklı bir değer olduğu gibi kaydedilir.', example: 'Tekstil', width: 150, options: () => SECTORS },
-  packages: { key: 'packages', header: 'Paket Kodları', aliases: ['Paketler', 'Paket', 'Hizmetler', 'İş Kalemleri', 'Hizmet Paketleri'], hint: 'Virgülle ayrılmış paket kodları veya adları. Örn. ITH, IHR', example: 'ITH, BLG', width: 130, multi: true, options: (c: BulkContext) => c.packages.filter((p) => p.active).map((p) => p.code) },
+  packages: { key: 'packages', header: 'Paket Kodları', aliases: ['Paketler', 'Paket', 'Hizmetler', 'İş Kalemleri', 'Hizmet Paketleri'], hint: 'Virgülle ayrılmış hizmet kodları veya adları. Örn. GMUS, DIIB', example: 'GMUS, DIIB', width: 130, multi: true, options: (c: BulkContext) => c.packages.filter((p) => p.active).map((p) => p.code) },
   cycle: { key: 'cycle', header: 'Periyot', aliases: ['Ödeme Periyodu', 'Aylık/Yıllık', 'Faturalama'], hint: 'Aylık veya Yıllık. Boşsa Aylık. Tüm paketlere uygulanır.', example: 'Aylık', width: 95, options: () => Object.values(CYCLE_LABELS) },
   discountType: { key: 'discountType', header: 'İndirim Tipi', aliases: ['İndirim Türü'], hint: 'Yüzde veya Tutar. Boşsa Yüzde.', example: 'Yüzde', width: 105, options: () => ['Yüzde', 'Tutar'] },
   discountValue: { key: 'discountValue', header: 'İndirim', aliases: ['İndirim Değeri', 'İndirim Oranı', 'İskonto'], hint: 'Yüzde için 0-100, tutar için ₺ (her paket için).', example: '10', width: 85 },
@@ -223,7 +223,7 @@ function commonFields(r: RawRow, ctx: BulkContext, issues: Record<string, Issue>
   // Paketler
   const pkgs: ServicePackage[] = [];
   const pkgTokens = splitList(v('packages'));
-  if (pkgTokens.length === 0 && packagesRequired) err('packages', 'En az bir paket kodu girin (örn. ITH).');
+  if (pkgTokens.length === 0 && packagesRequired) err('packages', 'En az bir hizmet kodu girin (örn. GMUS).');
   const bad: string[] = [];
   for (const t of pkgTokens) {
     const p = ctx.packages.find((x) => norm(x.code) === norm(t) || norm(x.name) === norm(t));
@@ -285,7 +285,7 @@ function validatePackageRow(r: RawRow, ctx: BulkContext): RowResult {
   const err = (k: string, msg: string) => { issues[k] = { level: 'error', msg }; };
   const warn = (k: string, msg: string) => { if (!issues[k]) issues[k] = { level: 'warning', msg }; };
 
-  // Kod: Türkçe karakterler sadeleştirilir, büyük harfe çevrilir (ith → ITH)
+  // Kod: Türkçe karakterler sadeleştirilir, büyük harfe çevrilir (diib → DIIB)
   const code = v('code').toLocaleLowerCase('tr-TR').replace(/[çğıiöşüâîû]/g, (c) => TR_MAP[c] ?? c).toUpperCase().replace(/\s+/g, '');
   if (!code) err('code', 'Paket kodu zorunludur.');
   else if (!/^[A-Z0-9-]{2,6}$/.test(code)) err('code', 'Kod 2-6 karakter olmalı; yalnızca harf, rakam ve tire.');

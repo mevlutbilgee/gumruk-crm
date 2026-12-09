@@ -6,7 +6,7 @@ import { CERTIFICATES, CERT_MAP, CITIES, CUSTOMER_STATUS, CYCLE_LABELS } from '@
 import { useQueryFilters } from '@/lib/hooks';
 import { downloadCSV, fmtDate, fmtMoney, matches, monthlyValue, subscriptionNet } from '@/lib/utils';
 import type { Customer } from '@/data/types';
-import { Avatar, Badge, EmptyState, PackagePill, PageHeader, Pagination, SortTh, usePagination, useSort } from '@/components/ui';
+import { Avatar, Badge, EmptyState, MultiSelectFilter, PackagePill, PageHeader, Pagination, SortTh, usePagination, useSort } from '@/components/ui';
 
 const FILTER_KEYS = ['q', 'pkg', 'city', 'status', 'cycle', 'owner', 'cert', 'from', 'to'] as const;
 
@@ -20,9 +20,10 @@ export default function Customers() {
   const userMap = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const { values: f, set, clear, activeCount } = useQueryFilters(FILTER_KEYS);
 
+  const selPkgs = useMemo(() => (f.pkg ? f.pkg.split(',') : []), [f.pkg]);
   const filtered = useMemo(() => customers.filter((c) =>
     matches(f.q, c.companyName, c.contactName, c.email, c.taxNumber, c.phone) &&
-    (!f.pkg || c.subscriptions.some((s) => s.packageId === f.pkg && s.active)) &&
+    (selPkgs.length === 0 || c.subscriptions.some((s) => s.active && selPkgs.includes(s.packageId))) &&
     (!f.city || c.city === f.city) &&
     (!f.status || c.status === f.status) &&
     (!f.cycle || c.subscriptions.some((s) => s.billingCycle === f.cycle && s.active)) &&
@@ -30,7 +31,7 @@ export default function Customers() {
     (!f.cert || (c.certificates ?? []).includes(f.cert)) &&
     (!f.from || c.startDate >= f.from) &&
     (!f.to || c.startDate <= f.to),
-  ), [customers, f.q, f.pkg, f.city, f.status, f.cycle, f.owner, f.cert, f.from, f.to]);
+  ), [customers, f.q, selPkgs, f.city, f.status, f.cycle, f.owner, f.cert, f.from, f.to]);
 
   const mrr = (c: Customer) => c.subscriptions.reduce((a, s) => a + monthlyValue(s), 0);
   const { sorted, sort, toggle } = useSort(filtered, { key: 'created', dir: 'desc' }, {
@@ -52,7 +53,7 @@ export default function Customers() {
   ]);
 
   const chips: { k: (typeof FILTER_KEYS)[number]; label: string }[] = [];
-  if (f.pkg) chips.push({ k: 'pkg', label: `Paket: ${pkgMap.get(f.pkg)?.name}` });
+  if (selPkgs.length) chips.push({ k: 'pkg', label: `Hizmet: ${selPkgs.map((id) => pkgMap.get(id)?.name ?? id).join(', ')}` });
   if (f.city) chips.push({ k: 'city', label: `Şehir: ${f.city}` });
   if (f.status) chips.push({ k: 'status', label: `Durum: ${CUSTOMER_STATUS[f.status as Customer['status']]?.label}` });
   if (f.cycle) chips.push({ k: 'cycle', label: `Periyot: ${CYCLE_LABELS[f.cycle as 'monthly']}` });
@@ -81,10 +82,8 @@ export default function Customers() {
             <Search size={15} />
             <input className="input" placeholder="Firma, yetkili, vergi no, telefon…" value={f.q} onChange={(e) => set('q', e.target.value)} />
           </div>
-          <select className="select" value={f.pkg} onChange={(e) => set('pkg', e.target.value)}>
-            <option value="">Tüm iş kalemleri</option>
-            {packages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          <MultiSelectFilter label="Hizmet" allLabel="Tüm hizmetler" value={selPkgs} onChange={(v) => set('pkg', v.join(','))}
+            options={packages.map((p) => ({ value: p.id, label: p.name, sub: p.code, color: p.color }))} />
           <select className="select" value={f.city} onChange={(e) => set('city', e.target.value)}>
             <option value="">Tüm şehirler</option>
             {usedCities.map((c) => <option key={c}>{c}</option>)}

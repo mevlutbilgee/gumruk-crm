@@ -734,3 +734,60 @@ a.cert-badge:hover { background: color-mix(in srgb, var(--cert) 20%, transparent
   .cert-holders__head > .row { width: 100%; }
   .cert-holders__head .filters__search { flex: 1 1 100%; min-width: 0; }
 }
+
+/* ===================================================================
+   Hizmet seçici (formlar) & çoklu seçimli filtre (listeler)
+   =================================================================== */
+.svc-picker { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.svc-picker.open { border-color: var(--primary); box-shadow: var(--ring); }
+.svc-picker__head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 0; background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.svc-picker__icon { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary); flex-shrink: 0; }
+.svc-picker__title { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; font-size: 14px; }
+.svc-picker__title .subtle { font-size: 12.5px; }
+.svc-picker__chev { transition: transform .15s; margin-left: 2px; }
+.svc-picker.open .svc-picker__chev { transform: rotate(180deg); }
+.svc-picker__chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 12px; border-top: 1px solid var(--border); }
+.svc-picker__body { padding: 12px 14px 14px; border-top: 1px solid var(--border); }
+.svc-picker__search { max-width: 320px; margin-bottom: 10px; }
+.svc-picker__search .input { height: 34px; font-size: 13px; }
+.svc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; max-height: 360px; overflow: auto; padding: 2px; }
+.svc-option { position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); cursor: pointer; transition: border-color .12s, background .12s; min-width: 0; }
+.svc-option::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--svc); }
+.svc-option:hover { border-color: color-mix(in srgb, var(--svc) 55%, var(--border)); }
+.svc-option.selected { border-color: var(--svc); background: color-mix(in srgb, var(--svc) 8%, var(--surface)); }
+.svc-option input { position: absolute; opacity: 0; pointer-events: none; }
+.svc-option:has(input:focus-visible) { box-shadow: var(--ring); }
+.svc-option__check { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--border-strong); display: grid; place-items: center; flex-shrink: 0; color: #fff; }
+.svc-option.selected .svc-option__check { background: var(--svc); border-color: var(--svc); }
+.svc-option__main { display: flex; flex-direction: column; min-width: 0; }
+.svc-option__name { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.svc-option__sub { font-size: 11.5px; color: var(--text-3); }
+.svc-line-name { display: flex; align-items: center; gap: 8px; height: 36px; min-width: 0; }
+.svc-line-name .strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.svc-line-name .subtle { font-size: 11.5px; }
+
+.ms-filter { position: relative; }
+.filters .ms-filter__btn { min-width: 160px; max-width: 240px; text-align: left; display: flex; align-items: center; color: var(--text); }
+.ms-filter__btn.active { border-color: var(--primary); background-color: var(--primary-soft); color: var(--primary-text); font-weight: 550; }
+.ms-filter__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-filter__pop { left: 0; right: auto; width: 300px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.ms-filter__search { min-width: 0; }
+.ms-filter__search .input { height: 34px; font-size: 13px; width: 100%; }
+.ms-filter__list { max-height: 300px; overflow: auto; display: flex; flex-direction: column; }
+.ms-filter__opt { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.ms-filter__opt:hover { background: var(--surface-3); }
+.ms-filter__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-filter__box { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--border-strong); display: grid; place-items: center; flex-shrink: 0; color: #fff; }
+.ms-filter__opt.on .ms-filter__box { background: var(--primary); border-color: var(--primary); }
+.ms-filter__foot { display: flex; justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--border); }
+
+@media (max-width: 640px) {
+  .svc-grid { grid-template-columns: 1fr; max-height: 50vh; }
+  .svc-picker__head .btn { padding: 0 10px; }
+  .svc-picker__search { max-width: none; }
+  .filters > .ms-filter { flex: 1 1 calc(50% - 4px); min-width: 0; }
+  .filters .ms-filter__btn { width: 100%; min-width: 0; max-width: none; }
+  .ms-filter__pop { position: fixed; top: auto; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); width: auto; max-height: 72vh; }
+  .ms-filter__list { max-height: 45vh; }
+  .ms-filter__opt { padding: 10px 8px; font-size: 15px; }
+}

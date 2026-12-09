@@ -6,7 +6,7 @@ import { CITIES, LEAD_SOURCES, LEAD_STAGES, STAGE_MAP } from '@/lib/constants';
 import { useQueryFilters } from '@/lib/hooks';
 import { applyDiscount, cx, downloadCSV, fmtDate, fmtMoney, listPriceFor, matches } from '@/lib/utils';
 import type { Lead, LeadStage, ServicePackage } from '@/data/types';
-import { Avatar, Badge, EmptyState, PackagePill, PageHeader, Pagination, Segmented, SortTh, usePagination, useSort, useToast } from '@/components/ui';
+import { Avatar, Badge, EmptyState, MultiSelectFilter, PackagePill, PageHeader, Pagination, Segmented, SortTh, usePagination, useSort, useToast } from '@/components/ui';
 
 /** Adayın tahmini yıllık değeri */
 export const leadValue = (l: Lead, pkgMap: Map<string, ServicePackage>) =>
@@ -31,13 +31,14 @@ export default function Leads() {
   const [dragId, setDragId] = useState<string | null>(null);
   const [overStage, setOverStage] = useState<LeadStage | null>(null);
 
+  const selPkgs = useMemo(() => (f.pkg ? f.pkg.split(',') : []), [f.pkg]);
   const filtered = useMemo(() => leads.filter((l) =>
     matches(f.q, l.companyName, l.contactName, l.email, l.phone) &&
-    (!f.pkg || l.interests.some((i) => i.packageId === f.pkg)) &&
+    (selPkgs.length === 0 || l.interests.some((i) => selPkgs.includes(i.packageId))) &&
     (!f.city || l.city === f.city) && (!f.stage || l.stage === f.stage) &&
     (!f.source || l.source === f.source) && (!f.owner || l.ownerId === f.owner) &&
     (!f.from || l.createdAt.slice(0, 10) >= f.from) && (!f.to || l.createdAt.slice(0, 10) <= f.to),
-  ), [leads, f.q, f.pkg, f.city, f.stage, f.source, f.owner, f.from, f.to]);
+  ), [leads, f.q, selPkgs, f.city, f.stage, f.source, f.owner, f.from, f.to]);
 
   const { sorted, sort, toggle } = useSort(filtered, { key: 'created', dir: 'desc' }, {
     name: (l) => l.companyName, city: (l) => l.city, value: (l) => leadValue(l, pkgMap), created: (l) => l.createdAt,
@@ -85,9 +86,8 @@ export default function Leads() {
           <div className="filters__search"><Search size={15} />
             <input className="input" placeholder="Firma, yetkili, e-posta…" value={f.q} onChange={(e) => set('q', e.target.value)} />
           </div>
-          <select className="select" value={f.pkg} onChange={(e) => set('pkg', e.target.value)}>
-            <option value="">Tüm iş kalemleri</option>{packages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          <MultiSelectFilter label="Hizmet" allLabel="Tüm hizmetler" value={selPkgs} onChange={(v) => set('pkg', v.join(','))}
+            options={packages.map((p) => ({ value: p.id, label: p.name, sub: p.code, color: p.color }))} />
           <select className="select" value={f.city} onChange={(e) => set('city', e.target.value)}>
             <option value="">Tüm şehirler</option>{CITIES.map((c) => <option key={c}>{c}</option>)}
           </select>

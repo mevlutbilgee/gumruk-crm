@@ -7,7 +7,7 @@ import type {
   ServicePackage, Subscription, Task, User,
 } from './types';
 
-export const DB_VERSION = 6;
+export const DB_VERSION = 7;
 
 function mulberry32(a: number) {
   return () => {
@@ -39,24 +39,10 @@ export function createSeed(): Database {
   ];
   const owners = ['u_sales1', 'u_sales2', 'u_manager', 'u_sales1'];
 
-  // ----- Hizmet paketleri -----
-  const packages: ServicePackage[] = [
-    { id: 'p_ith', code: 'ITH', name: 'İthalat Gümrük Müşavirliği', color: '#2563eb', monthlyPrice: 12500, yearlyPrice: 135000, active: true, createdAt: iso(addDays(T, -720)),
-      description: 'İthalat beyannamelerinin hazırlanması, tarife/GTİP tespiti ve gümrük vergisi hesaplamaları.',
-      features: ['Aylık 40 beyannameye kadar', 'GTİP & tarife danışmanlığı', 'Vergi / KDV hesaplama', 'Özel müşteri temsilcisi'] },
-    { id: 'p_ihr', code: 'IHR', name: 'İhracat Beyanname Hizmetleri', color: '#0891b2', monthlyPrice: 9500, yearlyPrice: 102000, active: true, createdAt: iso(addDays(T, -720)),
-      description: 'İhracat beyannamesi, e-ihracat ve dahilde işleme rejimi kapsamındaki işlemler.',
-      features: ['Sınırsız ihracat beyannamesi', 'DİİB kapatma desteği', 'E-ihracat (ETGB)', 'KDV iadesi evrakı'] },
-    { id: 'p_ant', code: 'ANT', name: 'Antrepo & Transit Rejim', color: '#7c3aed', monthlyPrice: 15000, yearlyPrice: 162000, active: true, createdAt: iso(addDays(T, -720)),
-      description: 'Antrepo stok takibi, transit (NCTS) beyanları ve geçici depolama yönetimi.',
-      features: ['NCTS transit beyanı', 'Antrepo stok raporlama', 'Teminat yönetimi', '7/24 operasyon hattı'] },
-    { id: 'p_dtd', code: 'DTD', name: 'Dış Ticaret & Mevzuat Danışmanlığı', color: '#ea580c', monthlyPrice: 7500, yearlyPrice: 81000, active: true, createdAt: iso(addDays(T, -720)),
-      description: 'Gümrük mevzuatı, teşvik, YYS (AEO) hazırlığı ve uyum denetimi danışmanlığı.',
-      features: ['Aylık mevzuat bülteni', 'Teşvik & destek analizi', 'Ön denetim raporu', 'Eğitim (4 saat/ay)'] },
-    { id: 'p_blg', code: 'BLG', name: 'Belge & Sertifika Hizmetleri', color: '#16a34a', monthlyPrice: 4500, yearlyPrice: 48000, active: true, createdAt: iso(addDays(T, -720)),
-      description: 'Menşe şahadetnamesi, A.TR, EUR.1, form-A ve onaylı belge süreçleri.',
-      features: ['A.TR / EUR.1 düzenleme', 'Menşe şahadetnamesi', 'Konsolosluk onayları', 'Dijital arşiv'] },
-  ];
+  // ----- Hizmet paketleri (hizmet çeşitleri) -----
+  const packages: ServicePackage[] = SERVICE_CATALOG.map((x) => ({
+    ...x, id: `p_${x.code.toLowerCase()}`, active: true, createdAt: iso(addDays(T, -720)),
+  }));
 
   // ----- Müşteriler -----
   const prefixes = ['Anadolu', 'Ege', 'Marmara', 'Akdeniz', 'Karadeniz', 'Toros', 'Kuzey', 'Yıldız', 'Atlas', 'Boğaziçi', 'Kapadokya', 'Mavi', 'Doruk', 'Lider', 'Avrasya', 'Orion', 'Delta', 'Nova', 'Meridyen', 'Liman', 'Körfez', 'Zirve', 'Başak', 'Ufuk', 'Safir', 'Efes', 'Selçuk', 'Pera', 'Galata', 'Asil', 'Tuna', 'Rota', 'Kartal', 'Zümrüt', 'Pusula', 'Sedef', 'Aksu', 'Çınar', 'Defne', 'Kaya', 'Ekin', 'Vizyon'];
@@ -258,3 +244,58 @@ export function assignSeedCertificates(customers: Customer[], leads: Lead[]) {
   customers.forEach((c) => { c.certificates = certsFor(c.sector, 1); });
   leads.forEach((l) => { l.certificates = certsFor(l.sector, 0.6); });
 }
+
+/** Hizmet çeşitleri. Fiyatlar örnek (demo) değerlerdir; Hizmet Paketleri sayfasından veya içe aktarmayla güncellenir. */
+export const SERVICE_CATALOG: Omit<ServicePackage, 'id' | 'createdAt' | 'active'>[] = [
+  { code: 'DIIB', name: 'DİİB', color: '#2563eb', monthlyPrice: 9500, yearlyPrice: 102000,
+    description: 'Dahilde İşleme İzin Belgesi başvurusu, revizyonu, takibi ve kapatma işlemleri.',
+    features: ['Belge başvurusu ve revizyon', 'İhracat taahhüdü takibi', 'Belge kapatma işlemleri'] },
+  { code: 'YYS', name: 'YYS', color: '#1d4ed8', monthlyPrice: 15000, yearlyPrice: 162000,
+    description: 'Yetkilendirilmiş Yükümlü Sertifikası (AEO) başvuru hazırlığı ve süreç yönetimi.',
+    features: ['Ön değerlendirme', 'Başvuru dosyası hazırlığı', 'Denetim süreci desteği'] },
+  { code: 'IZG', name: 'İzinli Gönderici', color: '#7c3aed', monthlyPrice: 8500, yearlyPrice: 91800,
+    description: 'İzinli gönderici statüsü başvurusu ve transit işlemlerin yürütülmesi.',
+    features: ['Statü başvurusu', 'Transit (NCTS) işlemleri', 'Teminat yönetimi'] },
+  { code: 'YFR', name: 'YFR', color: '#9333ea', monthlyPrice: 7500, yearlyPrice: 81000,
+    description: 'YFR başvuru ve süreç danışmanlığı.',
+    features: ['Başvuru hazırlığı', 'Süreç takibi'] },
+  { code: 'OKSB', name: 'OKSB', color: '#0891b2', monthlyPrice: 8000, yearlyPrice: 86400,
+    description: 'Onaylanmış Kişi Statü Belgesi başvurusu ve süreç takibi.',
+    features: ['Başvuru dosyası', 'Mevzuat uyum kontrolü', 'Süreç takibi'] },
+  { code: 'SKNT', name: 'Sonradan Kontrol', color: '#dc2626', monthlyPrice: 10000, yearlyPrice: 108000,
+    description: 'Gümrük sonradan kontrol ve denetim süreçlerinde firma adına destek.',
+    features: ['Ön risk analizi', 'Denetim sürecinde temsil', 'Savunma ve itiraz hazırlığı'] },
+  { code: 'GDAV', name: 'Gümrük Danışmanlığı / Davası', color: '#b45309', monthlyPrice: 12000, yearlyPrice: 129600,
+    description: 'Gümrük mevzuatı danışmanlığı, idari itiraz ve dava süreçlerinin takibi.',
+    features: ['Mevzuat danışmanlığı', 'İdari itiraz dilekçeleri', 'Dava süreci takibi'] },
+  { code: 'GMUS', name: 'Gümrük Müşavirliği', color: '#0d9488', monthlyPrice: 12500, yearlyPrice: 135000,
+    description: 'İthalat, ihracat ve transit beyannamelerinin hazırlanması ve gümrük işlemleri.',
+    features: ['Beyanname işlemleri', 'GTİP ve tarife tespiti', 'Vergi hesaplamaları'] },
+  { code: 'YGM', name: 'YGM', color: '#0f766e', monthlyPrice: 11000, yearlyPrice: 118800,
+    description: 'Yetkilendirilmiş Gümrük Müşaviri hizmetleri ve tespit işlemleri.',
+    features: ['Tespit ve onay işlemleri', 'Raporlama', 'Süreç danışmanlığı'] },
+  { code: 'IHTS', name: 'İhracat Teşvikleri', color: '#16a34a', monthlyPrice: 6500, yearlyPrice: 70200,
+    description: 'İhracata yönelik devlet destekleri ve teşviklerin başvuru ve takibi.',
+    features: ['Destek analizi', 'Başvuru hazırlığı', 'Hak ediş takibi'] },
+  { code: 'YTS', name: 'Yatırım Teşvik', color: '#15803d', monthlyPrice: 9000, yearlyPrice: 97200,
+    description: 'Yatırım teşvik belgesi başvurusu, revizyonu ve kapatma işlemleri.',
+    features: ['Belge başvurusu', 'Revizyon işlemleri', 'Tamamlama vizesi'] },
+  { code: 'KSGB', name: 'KOSGEB', color: '#ea580c', monthlyPrice: 5000, yearlyPrice: 54000,
+    description: 'KOSGEB destek programlarına başvuru ve proje takibi.',
+    features: ['Program uygunluk analizi', 'Başvuru hazırlığı', 'Proje raporlama'] },
+  { code: 'TKNT', name: 'Tarife Kontenjanı', color: '#ca8a04', monthlyPrice: 6000, yearlyPrice: 64800,
+    description: 'Tarife kontenjanı başvuruları ve tahsis süreçlerinin takibi.',
+    features: ['Kontenjan başvurusu', 'Tahsis takibi', 'Kullanım raporlaması'] },
+  { code: 'TRQ', name: 'Turquality', color: '#db2777', monthlyPrice: 14000, yearlyPrice: 151200,
+    description: 'Turquality destek programı başvuru ve süreç danışmanlığı.',
+    features: ['Ön değerlendirme', 'Başvuru dosyası', 'Harcama ve destek takibi'] },
+  { code: 'YSD', name: 'Yeşil Dönüşüm', color: '#65a30d', monthlyPrice: 8500, yearlyPrice: 91800,
+    description: 'Yeşil dönüşüm ve sınırda karbon düzenlemesi uyum süreçleri.',
+    features: ['Uyum analizi', 'Raporlama desteği', 'Destek programı başvuruları'] },
+  { code: 'NKUL', name: 'Nihai Kullanım', color: '#4f46e5', monthlyPrice: 7000, yearlyPrice: 75600,
+    description: 'Nihai kullanım izni kapsamında ithalat süreçlerinin yönetimi.',
+    features: ['İzin başvurusu', 'Kullanım takibi', 'Hesap kapatma'] },
+  { code: 'KAJ', name: 'Kalkınma Ajansı', color: '#0284c7', monthlyPrice: 5500, yearlyPrice: 59400,
+    description: 'Kalkınma ajansı destek ve hibe programı başvuruları.',
+    features: ['Program takibi', 'Proje başvurusu', 'Uygulama ve raporlama'] },
+];

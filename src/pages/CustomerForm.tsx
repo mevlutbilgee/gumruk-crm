@@ -43,7 +43,7 @@ export default function CustomerForm() {
     if (form.taxNumber && !/^\d{10,11}$/.test(form.taxNumber)) e.taxNumber = 'Vergi no 10, TCKN 11 haneli olmalıdır.';
     if (!form.city) e.city = 'Şehir seçin.';
     if (!form.startDate) e.startDate = 'Başlangıç tarihi zorunludur.';
-    if (lines.length === 0) e.lines = 'En az bir hizmet paketi ekleyin.';
+    if (lines.length === 0) e.lines = 'En az bir hizmet seçin.';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -160,8 +160,8 @@ export default function CustomerForm() {
         </div>
 
         <div className="form-section">
-          <div className="form-section__title"><Package size={16} /> Hizmet Paketleri & İndirim</div>
-          <div className="form-section__desc">Fiyatlar “Hizmet Paketleri” sayfasındaki liste fiyatlarından gelir. Her paket için aylık/yıllık periyot ve müşteriye özel indirim (% veya ₺) girebilirsiniz.</div>
+          <div className="form-section__title"><Package size={16} /> Hizmetler & İndirim</div>
+          <div className="form-section__desc">Müşterinin aldığı hizmetleri işaretleyin; birden fazla seçilebilir. Fiyatlar “Hizmet Paketleri” sayfasındaki liste fiyatlarından gelir, her hizmet için aylık/yıllık periyot ve müşteriye özel indirim (% veya ₺) girilir.</div>
           <PackageLinesEditor lines={lines} onChange={setLines} withStartDate withActive={!!existing} />
           {errors.lines && <div className="error" style={{ color: 'var(--danger)', fontSize: 12, marginTop: 6 }}>{errors.lines}</div>}
         </div>

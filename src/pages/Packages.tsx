@@ -102,7 +102,7 @@ export default function Packages() {
         {form && (
           <div className="form-grid">
             <Field label="Paket adı" required className="span-2"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-            <Field label="Kod" required hint="Kısa kod, örn. ITH"><input className="input" value={form.code} maxLength={6} onChange={(e) => setForm({ ...form, code: e.target.value })} /></Field>
+            <Field label="Kod" required hint="Kısa kod, örn. DIIB"><input className="input" value={form.code} maxLength={6} onChange={(e) => setForm({ ...form, code: e.target.value })} /></Field>
             <Field label="Renk">
               <div className="row gap-sm" style={{ height: 36 }}>
                 {COLORS.map((c) => (

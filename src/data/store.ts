@@ -5,7 +5,7 @@
 // şekilde değiştirilebilir (bkz. src/data/supabase.ts ve README).
 // ---------------------------------------------------------------------------
 import { useRef, useSyncExternalStore } from 'react';
-import { DB_VERSION, assignSeedCertificates, createSeed } from './seed';
+import { DB_VERSION, createSeed } from './seed';
 import type {
   Activity, AuditEntry, Customer, Database, EmailLog, Lead, NotificationSettings, Payment, Permission, Role,
   ServicePackage, Task, User, CompanySettings,
@@ -23,11 +23,7 @@ function load(): Database {
     if (raw) {
       const db = JSON.parse(raw) as Database;
       if (db.version === DB_VERSION) return db;
-      if (db.version === 5) {
-        // v5 → v6: sertifika alanı eklendi. Kayıtlar korunur, demo sertifikaları atanır.
-        assignSeedCertificates(db.customers, db.leads);
-        return { ...db, version: DB_VERSION };
-      }
+      // v7: hizmet kataloğu değişti; eski demo verisi yeni hizmetlerle yeniden üretilir.
     }
   } catch { /* yoksay */ }
   return createSeed();
