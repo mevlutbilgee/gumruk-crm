@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { listHref } from '@/lib/hooks';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Award, Building2, ClipboardCheck, Package, PhoneCall, Save, TrendingUp } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
@@ -51,7 +52,8 @@ export default function LeadForm() {
   return (
     <form onSubmit={submit}>
       <PageHeader
-        crumbs={<><Link to="/leads">Potansiyel Müşteriler</Link> / <span>{existing?.companyName ?? 'Yeni'}</span></>}
+        back={existing ? { to: `/leads/${existing.id}`, label: existing.companyName } : { to: listHref('/leads'), label: 'Potansiyel Müşteriler' }}
+        crumbs={<><Link to={listHref('/leads')}>Potansiyel Müşteriler</Link> / <span>{existing?.companyName ?? 'Yeni'}</span></>}
         title={existing ? 'Adayı Düzenle' : 'Yeni Potansiyel Müşteri'}
         description="Henüz hizmet almayan firmaları kaydedin, ilgilendikleri paketleri ve teklif indirimlerini belirleyin."
         actions={<>

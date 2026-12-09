@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { listHref } from '@/lib/hooks';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Award, Building2, Package, Save, UserRound } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
@@ -78,7 +79,8 @@ export default function CustomerForm() {
   return (
     <form onSubmit={submit}>
       <PageHeader
-        crumbs={<><Link to="/customers">Müşteriler</Link> / <span>{existing ? existing.companyName : 'Yeni'}</span></>}
+        back={existing ? { to: `/customers/${existing.id}`, label: existing.companyName } : { to: listHref('/customers'), label: 'Müşteriler' }}
+        crumbs={<><Link to={listHref('/customers')}>Müşteriler</Link> / <span>{existing ? existing.companyName : 'Yeni'}</span></>}
         title={existing ? 'Müşteriyi Düzenle' : 'Yeni Müşteri'}
         description="Firma bilgileri, alınan hizmet paketleri ve müşteriye özel indirimler."
         actions={<>

@@ -1,11 +1,11 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, CalendarClock, CheckCircle2, Download, Search, Send, Wallet } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { CITIES } from '@/lib/constants';
 import { useQueryFilters } from '@/lib/hooks';
 import { addDays, cx, downloadCSV, fmtMoney, isOverdue, matches, today } from '@/lib/utils';
-import { PageHeader, StatCard, useToast } from '@/components/ui';
+import { FilterToggle, PageHeader, StatCard, useToast } from '@/components/ui';
 import PaymentsTable from '@/components/PaymentsTable';
 
 const KEYS = ['status', 'q', 'pkg', 'city', 'from', 'to'] as const;
@@ -20,6 +20,8 @@ export default function Payments() {
   const daysAhead = useDb((d) => d.notification.daysAhead);
   const custMap = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
   const { values: f, set } = useQueryFilters(KEYS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterCount = Object.entries(f).filter(([k, v]) => v && !['q', 'view', 'show', 'status', 'asof', 'sort'].includes(k)).length;
   const status = (f.status === 'all' ? '' : f.status || 'upcoming') as Status;
   const T = today();
   const monthEnd = addDays(T, 30);
@@ -80,7 +82,8 @@ export default function Payments() {
             </button>
           ))}
         </div>
-        <div className="filters">
+        <div className={cx('filters filters--collapsible', filtersOpen && 'open')}>
+          <FilterToggle open={filtersOpen} onToggle={() => setFiltersOpen((v) => !v)} count={filterCount} />
           <div className="filters__search"><Search size={15} /><input className="input" placeholder="Müşteri veya fatura no…" value={f.q} onChange={(e) => set('q', e.target.value)} /></div>
           <select className="select" value={f.pkg} onChange={(e) => set('pkg', e.target.value)}>
             <option value="">Tüm iş kalemleri</option>{packages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

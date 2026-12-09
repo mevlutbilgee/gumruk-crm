@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, FileSpreadsheet, Link2, Scale, Search, Upload } from 'lucide-react';
 import { useDb, usePermissions } from '@/data/store';
-import { useQueryFilters } from '@/lib/hooks';
+import { listHref, useQueryFilters } from '@/lib/hooks';
 import { type Account, accountPath, buildAccounts, exportBalancesXlsx } from '@/lib/finance';
 import { cx, fmtDate, fmtMoney, matches, today } from '@/lib/utils';
-import { Badge, EmptyState, PageHeader, Pagination, Segmented, SortTh, StatCard, usePagination, useSort, useToast } from '@/components/ui';
+import { Badge, EmptyState, FilterToggle, PageHeader, useCardTable, Pagination, Segmented, SortTh, StatCard, usePagination, useSort, useToast } from '@/components/ui';
 import AccountStatement from '@/components/AccountStatement';
 import { LinkAccountModal } from '@/components/FinanceModals';
 
@@ -25,6 +25,9 @@ export default function Finance() {
   const navigate = useNavigate();
   const toast = useToast();
   const { values: f, set } = useQueryFilters(KEYS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const cardRef = useCardTable();
+  const filterCount = Object.entries(f).filter(([k, v]) => v && !['q', 'view', 'show', 'status', 'asof', 'sort'].includes(k)).length;
   const asOf = f.asof || today();
   const show = (f.show || '') as Show;
   const accounts = useAccounts(asOf);
@@ -70,7 +73,8 @@ export default function Finance() {
       </div>
 
       <div className="card">
-        <div className="filters">
+        <div className={cx('filters filters--collapsible', filtersOpen && 'open')}>
+          <FilterToggle open={filtersOpen} onToggle={() => setFiltersOpen((v) => !v)} count={filterCount} />
           <div className="filters__search"><Search size={15} /><input className="input" placeholder="Alıcı / firma adı…" value={f.q} onChange={(e) => set('q', e.target.value)} /></div>
           <Segmented value={show} onChange={(v) => set('show', v)} options={[
             { value: '', label: 'Bakiyesi olan' }, { value: 'debt', label: 'Borçlu' }, { value: 'credit', label: 'Alacaklı' },
@@ -87,7 +91,7 @@ export default function Finance() {
         ) : (
           <>
             <div className="table-wrap">
-              <table className="table">
+              <table ref={cardRef} className="table table--cards">
                 <thead><tr>
                   <SortTh k="name" sort={sort} toggle={toggle}>Alıcı Adı</SortTh>
                   <SortTh k="invoiced" sort={sort} toggle={toggle} className="right">Fatura Toplamı</SortTh>
@@ -154,7 +158,7 @@ export function AccountDetail() {
   }
   return (
     <>
-      <PageHeader crumbs={<><Link to="/finance">Cari Bakiye</Link> / <span>{name}</span></>} title={name}
+      <PageHeader back={{ to: listHref('/finance'), label: 'Cari Bakiye' }} crumbs={<><Link to={listHref('/finance')}>Cari Bakiye</Link> / <span>{name}</span></>} title={name}
         description={customer ? <>Müşteri kartı: <Link to={`/customers/${customer.id}`}>{customer.companyName}</Link></> : 'Bu cari henüz bir müşteri kaydına bağlı değil.'} />
       <AccountStatement account={account} customerId={customerId} name={name} asOf={asOf} onAsOf={(v) => set('asof', v === today() ? '' : v)}
         onLinked={(id) => navigate(accountPath(`c:${id}`), { replace: true })} />

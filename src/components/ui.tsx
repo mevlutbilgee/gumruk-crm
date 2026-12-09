@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Award, Check, CheckCircle2, Search, ChevronLeft, ChevronRight, Inbox, X, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Award, Check, CheckCircle2, Search, SlidersHorizontal, ChevronLeft, ChevronRight, Inbox, X, XCircle } from 'lucide-react';
 import { CERT_MAP, type Tone } from '@/lib/constants';
 import { colorFor, cx, initials, matches } from '@/lib/utils';
 import type { ServicePackage } from '@/data/types';
@@ -27,11 +27,16 @@ export function PackagePill({ pkg, suffix }: { pkg?: ServicePackage; suffix?: st
   );
 }
 
-export function PageHeader({ title, description, actions, crumbs }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; crumbs?: ReactNode }) {
+export function PageHeader({ title, description, actions, crumbs, back }: {
+  title: ReactNode; description?: ReactNode; actions?: ReactNode; crumbs?: ReactNode;
+  /** Telefonda belirgin "geri" butonu (masaüstünde breadcrumb gösterilir) */
+  back?: { to: string; label: string };
+}) {
   return (
-    <div className="page-head">
+    <div className={cx('page-head', !title && 'page-head--bare')}>
       <div>
-        {crumbs && <div className="breadcrumb">{crumbs}</div>}
+        {back && <Link to={back.to} className="back-link"><ChevronLeft size={18} /> {back.label}</Link>}
+        {crumbs && <div className={cx('breadcrumb', back && 'breadcrumb--has-back')}>{crumbs}</div>}
         <h1>{title}</h1>
         {description && <p>{description}</p>}
       </div>
@@ -327,4 +332,37 @@ export function MultiSelectFilter({ label, allLabel, options, value, onChange }:
       )}
     </div>
   );
+}
+
+// ---------------- Mobil yardımcılar ----------------
+/** Telefonda filtreleri açıp kapatan buton (masaüstünde gizli; filtreler hep açık). */
+export function FilterToggle({ open, onToggle, count }: { open: boolean; onToggle: () => void; count?: number }) {
+  return (
+    <button type="button" className={cx('btn btn-secondary filters__toggle', open && 'active')} onClick={onToggle} aria-expanded={open}>
+      <SlidersHorizontal size={16} /> Filtreler{count ? <span className="filters__count">{count}</span> : null}
+    </button>
+  );
+}
+
+/**
+ * Telefonda tabloyu kart listesine çevirmek için: başlık metinlerini hücrelere
+ * `data-label` olarak yazar; ilk hücre kartın başlığı olur. Tabloya `table--cards` sınıfı verilmelidir.
+ */
+export function useCardTable<T extends HTMLTableElement = HTMLTableElement>() {
+  const ref = useRef<T>(null);
+  useLayoutEffect(() => {
+    const t = ref.current;
+    if (!t) return;
+    const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent?.trim() ?? '');
+    t.querySelectorAll('tbody tr, tfoot tr').forEach((tr) => {
+      let col = 0;
+      [...tr.children].forEach((td, i) => {
+        const label = heads[col] ?? '';
+        if (td.getAttribute('data-label') !== label) td.setAttribute('data-label', label);
+        if (i === 0) td.classList.add('card-main');
+        col += Number((td as HTMLTableCellElement).colSpan) || 1;
+      });
+    });
+  });
+  return ref;
 }

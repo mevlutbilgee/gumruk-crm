@@ -8,7 +8,7 @@ import { useQueryFilters } from '@/lib/hooks';
 import { applyDiscount, cx, downloadCSV, fmtDate, fmtMoney, listPriceFor, matches } from '@/lib/utils';
 import { followTone } from './LeadDetail';
 import type { Lead, LeadStage, ServicePackage } from '@/data/types';
-import { Avatar, Badge, EmptyState, MultiSelectFilter, PackagePill, PageHeader, Pagination, Segmented, SortTh, usePagination, useSort, useToast } from '@/components/ui';
+import { Avatar, Badge, EmptyState, FilterToggle, MultiSelectFilter, useCardTable, PackagePill, PageHeader, Pagination, Segmented, SortTh, usePagination, useSort, useToast } from '@/components/ui';
 
 /** Adayın tahmini yıllık değeri */
 export const leadValue = (l: Lead, pkgMap: Map<string, ServicePackage>) =>
@@ -29,6 +29,9 @@ export default function Leads() {
   const pkgMap = useMemo(() => new Map(packages.map((p) => [p.id, p])), [packages]);
   const userMap = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const { values: f, set } = useQueryFilters(KEYS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const cardRef = useCardTable();
+  const filterCount = Object.entries(f).filter(([k, v]) => v && !['q', 'view', 'show', 'status', 'asof', 'sort'].includes(k)).length;
   const view = (f.view || 'board') as 'board' | 'list';
   const [dragId, setDragId] = useState<string | null>(null);
   const [overStage, setOverStage] = useState<LeadStage | null>(null);
@@ -95,7 +98,8 @@ export default function Leads() {
       />
 
       <div className="card" style={{ marginBottom: 18 }}>
-        <div className="filters" style={{ borderBottom: 0 }}>
+        <div className={cx('filters filters--collapsible', filtersOpen && 'open')} style={{ borderBottom: 0 }}>
+          <FilterToggle open={filtersOpen} onToggle={() => setFiltersOpen((v) => !v)} count={filterCount} />
           <div className="filters__search"><Search size={15} />
             <input className="input" placeholder="Firma, yetkili, e-posta…" value={f.q} onChange={(e) => set('q', e.target.value)} />
           </div>
@@ -177,7 +181,7 @@ export default function Leads() {
           {filtered.length === 0 ? <EmptyState icon={<Target size={24} />} title="Aday bulunamadı" /> : (
             <>
               <div className="table-wrap">
-                <table className="table">
+                <table ref={cardRef} className="table table--cards">
                   <thead><tr>
                     <SortTh k="name" sort={sort} toggle={toggle}>Firma</SortTh>
                     <SortTh k="city" sort={sort} toggle={toggle}>İl / İlçe</SortTh>

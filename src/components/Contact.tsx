@@ -1,4 +1,4 @@
-import { Phone } from 'lucide-react';
+import { Mail, Phone } from 'lucide-react';
 import { cx, waLink } from '@/lib/utils';
 
 /** WhatsApp logosu (sade glif) */
@@ -29,5 +29,18 @@ export function PhoneWithWhatsApp({ phone }: { phone: string }) {
       <Phone size={14} /> <a href={`tel:${phone.replace(/[^\d+]/g, '')}`}>{phone}</a>
       <WhatsAppButton phone={phone} label />
     </span>
+  );
+}
+
+/** Telefonda büyük, parmakla kolay basılan iletişim butonları: Ara · WhatsApp · E-posta */
+export function ContactActions({ phone, email }: { phone?: string; email?: string }) {
+  const wa = waLink(phone);
+  if (!phone && !email) return null;
+  return (
+    <div className="contact-actions">
+      {phone && <a className="contact-actions__btn contact-actions__btn--call" href={`tel:${phone.replace(/[^\d+]/g, '')}`}><Phone size={20} /><span>Ara</span></a>}
+      {wa && <a className="contact-actions__btn contact-actions__btn--wa" href={wa} target="_blank" rel="noopener noreferrer"><WhatsAppIcon size={20} /><span>WhatsApp</span></a>}
+      {email && <a className="contact-actions__btn contact-actions__btn--mail" href={`mailto:${email}`}><Mail size={20} /><span>E-posta</span></a>}
+    </div>
   );
 }

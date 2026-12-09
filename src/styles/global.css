@@ -885,3 +885,120 @@ a.cert-badge:hover { background: color-mix(in srgb, var(--cert) 20%, transparent
   .var-picker__label { min-width: 0; width: 100%; }
   .mail-preview .email-frame { height: 380px; }
 }
+
+/* ==========================================================================
+   Mobil: parmakla kullanım, geri dönüş, açılır filtreler, kart listeler
+   ========================================================================== */
+.back-link { display: none; }
+.contact-actions { display: none; }
+.filters__toggle { display: none; }
+.filters__count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px;
+  background: var(--primary); color: #fff; font-size: 11.5px; font-weight: 700; margin-left: 2px; }
+
+@media (max-width: 640px) {
+  /* --- Dokunma alanları (en az ~44px) --- */
+  .btn { height: 44px; padding: 0 14px; }
+  .btn-sm { height: 38px; }
+  .btn-icon { width: 44px; padding: 0; }
+  .btn-icon.btn-sm { width: 38px; }
+  .input, .select { height: 44px; }
+  .tab { min-height: 46px; padding: 12px 14px; }
+  .check { min-height: 40px; }
+  .check input, .table input[type="checkbox"] { width: 20px; height: 20px; }
+  .pagination__pages .btn { min-width: 40px !important; height: 40px; }
+  .segmented button { min-height: 40px; }
+  .link-btn { min-height: 32px; }
+
+  /* --- Sayfa başlığı: birincil eylem tam genişlik, diğerleri 2 sütun --- */
+  .page-head__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .page-head__actions > * { width: 100%; min-width: 0; justify-content: center; }
+  .page-head__actions > .btn-primary { grid-column: 1 / -1; order: -1; }
+  .page-head__actions > .segmented { grid-column: 1 / -1; }
+  .page-head__actions > .btn { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+  /* --- Geri butonu (breadcrumb yerine) --- */
+  .back-link { display: inline-flex; align-items: center; gap: 2px; height: 42px; max-width: 100%; padding: 0 16px 0 8px; margin: -2px 0 12px -2px;
+    border-radius: 999px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,.04));
+    color: var(--text); font-weight: 600; font-size: 14.5px; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .back-link:active { background: var(--surface-3); }
+  .back-link svg { flex-shrink: 0; color: var(--primary); }
+  .breadcrumb--has-back { display: none; }
+  .page-head--bare { margin-bottom: 10px; }
+  .page-head--bare h1 { display: none; }
+  .page-head--bare + .card { margin-top: 0 !important; }
+
+  /* --- Detay kartı --- */
+  .profile { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 12px 14px; }
+  .profile .avatar-lg { width: 48px; height: 48px; font-size: 16px; }
+  .profile__name { font-size: 18px; gap: 6px 8px; }
+  .profile__meta { flex-direction: column; align-items: flex-start; gap: 6px; font-size: 14px; }
+  .profile__meta a { word-break: break-all; }
+  .phone-wa .wa-btn { display: none; } /* aşağıdaki büyük butonlarla aynı iş */
+
+  .contact-actions { display: grid; grid-column: 1 / -1; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+  .contact-actions__btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; height: 66px; border-radius: 14px;
+    font-weight: 650; font-size: 13.5px; text-decoration: none; border: 1px solid transparent; -webkit-tap-highlight-color: transparent; transition: transform .1s, filter .15s; }
+  .contact-actions__btn:active { transform: scale(.97); filter: brightness(.95); }
+  .contact-actions__btn:hover { text-decoration: none; }
+  .contact-actions__btn--call { background: var(--primary-soft); color: var(--primary-text); border-color: color-mix(in srgb, var(--primary) 25%, transparent); }
+  .contact-actions__btn--wa { background: #25d366; color: #fff; }
+  .contact-actions__btn--mail { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+
+  .profile > .profile__actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; width: 100%; padding-top: 14px; border-top: 1px dashed var(--border); }
+  .profile > .profile__actions > .btn { flex: 1 1 40%; min-width: 0; justify-content: center; }
+  .profile > .profile__actions > .profile__primary { flex-basis: 100%; order: -1; }
+  .profile > .profile__actions > .profile__delete { flex: 0 0 44px; width: 44px; padding: 0; border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border)); }
+  .profile__delete span { display: none; }
+
+  /* --- Açılır filtreler: arama + "Filtreler" butonu görünür, gerisi dokununca açılır --- */
+  .filters--collapsible > .filters__search { order: -2; flex: 1 1 0 !important; }
+  .filters--collapsible > .filters__toggle { display: inline-flex; order: -1; flex: 0 0 auto !important; min-width: 0 !important; }
+  .filters--collapsible:not(.open) > :not(.filters__search):not(.filters__toggle) { display: none !important; }
+  .filters--collapsible.open { background: var(--surface-2); }
+  .filters__toggle.active { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-text); }
+
+  /* --- Tablolar telefonda kart listesine dönüşür --- */
+  .table-wrap:has(> .table--cards) { overflow: visible; }
+  .table--cards, .table--cards tbody, .table--cards tfoot { display: block; width: 100%; }
+  .table--cards thead { display: none; }
+  .table--cards tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .table--cards tbody tr:last-child { border-bottom: 0; }
+  .table--cards td { display: block; min-width: 0; padding: 0 !important; border: 0 !important; text-align: left !important; white-space: normal; font-size: 14px; }
+  .table--cards td::before { content: attr(data-label); display: block; margin-bottom: 3px; font-size: 10.5px; font-weight: 650; letter-spacing: .05em;
+    text-transform: uppercase; color: var(--text-3); }
+  .table--cards td.card-main, .table--cards td[colspan] { grid-column: 1 / -1; }
+  .table--cards td.card-main::before, .table--cards td[data-label=""]::before { display: none; }
+  .table--cards td:empty { display: none; }
+  .table--cards td:has(.pkg-pill), .table--cards td:has(> .row.wrap) { grid-column: 1 / -1; }
+  .table--cards td.actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+  .table--cards td.actions .btn { flex: 1 1 auto; }
+  .table--cards td.actions .btn-icon { flex: 0 0 44px; }
+  .table--cards .company-cell__name { font-size: 15px; }
+  .table--cards tfoot tr { background: var(--surface-2); border-top: 2px solid var(--border); }
+  .table--cards .clickable:active { background: var(--surface-2); }
+
+  /* WhatsApp: listelerde parmakla basılabilir boyut */
+  .company-cell__sub .wa-btn, .kcard .wa-btn { width: 30px; height: 30px; margin-left: 6px; }
+  .company-cell__sub .wa-btn svg, .kcard .wa-btn svg { width: 16px; height: 16px; }
+}
+@media (max-width: 640px) {
+  .profile > .profile__actions > .btn { padding: 0 10px; font-size: 13.5px; gap: 6px; }
+}
+@media (max-width: 640px) {
+  .table--cards tr { grid-auto-flow: row dense; }
+}
+@media (max-width: 640px) {
+  /* Sayfa eylemleri: birincil tam genişlik; ikincil eylemler tek satırda simgeli küçük düğmeler */
+  .page-head__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .page-head__actions > .btn-primary, .page-head__actions > .segmented, .page-head__actions > .btn-success { flex: 1 1 100%; }
+  .page-head__actions > .btn-secondary, .page-head__actions > a.btn-secondary { flex: 1 1 0; min-width: 0; height: 58px; padding: 6px 4px;
+    flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.15; white-space: normal; text-align: center; }
+}
+@media (max-width: 640px) {
+  .var-chip { padding: 8px 10px; font-size: 12.5px; }
+  .qa-item .segmented button { min-width: 44px; }
+}
+@media (max-width: 640px) {
+  .table--cards td.actions { width: auto !important; white-space: normal; }
+  .table--cards td.actions > .row { width: 100%; justify-content: flex-end; }
+}

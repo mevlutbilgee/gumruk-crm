@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { PhoneWithWhatsApp } from '@/components/Contact';
+import { ContactActions, PhoneWithWhatsApp } from '@/components/Contact';
+import { listHref } from '@/lib/hooks';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Globe, Mail, MapPin, Pencil, Send, Trash2 } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
@@ -47,13 +48,13 @@ export default function CustomerDetail() {
     if (await confirm({ title: 'Müşteri silinsin mi?', message: <>“{c.companyName}” ile birlikte tüm ödeme, aktivite ve görev kayıtları kalıcı olarak silinecek.</>, confirmText: 'Sil', danger: true })) {
       actions.deleteCustomer(c.id);
       toast('Müşteri silindi.');
-      navigate('/customers');
+      navigate(listHref('/customers'));
     }
   };
 
   return (
     <>
-      <PageHeader crumbs={<><Link to="/customers">Müşteriler</Link> / <span>{c.companyName}</span></>} title="" />
+      <PageHeader back={{ to: listHref('/customers'), label: 'Müşteriler' }} crumbs={<><Link to={listHref('/customers')}>Müşteriler</Link> / <span>{c.companyName}</span></>} title="" />
       <div className="card" style={{ marginTop: -18, marginBottom: 20 }}>
         <div className="profile">
           <Avatar name={c.companyName} size="lg" />
@@ -68,10 +69,11 @@ export default function CustomerDetail() {
               {c.website && <span><Globe size={14} /> {c.website}</span>}
             </div>
           </div>
-          <div className="row">
-            {can('messages.send') && c.email && <button className="btn btn-secondary" onClick={() => navigate('/messages?tab=compose', { state: { audience: 'customers', ids: [c.id] } })}><Send size={15} /> E-posta gönder</button>}
+          <ContactActions phone={c.phone} email={c.email} />
+          <div className="row profile__actions">
+            {can('messages.send') && c.email && <button className="btn btn-secondary" title="Şablon ve değişkenlerle e-posta" onClick={() => navigate('/messages?tab=compose', { state: { audience: 'customers', ids: [c.id] } })}><Send size={15} /> Bilgilendirme gönder</button>}
             {can('customers.edit') && <Link to={`/customers/${c.id}/edit`} className="btn btn-secondary"><Pencil size={15} /> Düzenle</Link>}
-            {can('customers.delete') && <button className="btn btn-danger-ghost" onClick={remove}><Trash2 size={15} /> Sil</button>}
+            {can('customers.delete') && <button className="btn btn-danger-ghost profile__delete" onClick={remove} aria-label="Müşteriyi sil"><Trash2 size={15} /> <span>Sil</span></button>}
           </div>
         </div>
         <div className="profile__stats">

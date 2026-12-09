@@ -7,7 +7,7 @@ import { useQueryFilters } from '@/lib/hooks';
 import { accountOptions, accountPath, buildAccounts, exportInvoicesXlsx, exportReceiptsXlsx } from '@/lib/finance';
 import { cx, fmtDate, fmtMoney, matches, today } from '@/lib/utils';
 import type { Invoice, Receipt } from '@/data/types';
-import { Badge, EmptyState, PageHeader, Pagination, SortTh, StatCard, usePagination, useConfirm, useSort, useToast } from '@/components/ui';
+import { Badge, EmptyState, FilterToggle, PageHeader, useCardTable, Pagination, SortTh, StatCard, usePagination, useConfirm, useSort, useToast } from '@/components/ui';
 import { InvoiceModal, ReceiptModal } from '@/components/FinanceModals';
 
 /** Kayıt → cari anahtarı ve görünen ad (eşleşmemişler alıcı adına göre gruplanır). */
@@ -46,6 +46,9 @@ export function Invoices() {
   const invoices = useDb((d) => d.invoices);
   const lookup = useAccountLookup();
   const { values: f, set } = useQueryFilters(INV_KEYS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const cardRef = useCardTable();
+  const filterCount = Object.entries(f).filter(([k, v]) => v && !['q', 'view', 'show', 'status', 'asof', 'sort'].includes(k)).length;
   const [edit, setEdit] = useState<{ item?: Invoice; opening?: boolean } | null>(null);
   const T = today();
 
@@ -84,7 +87,8 @@ export function Invoices() {
           meta={unmatched.length ? <button className="link-btn" onClick={() => set('match', 'unmatched')}>Göster →</button> : 'Tümü eşleşti'} />
       </div>
       <div className="card">
-        <div className="filters">
+        <div className={cx('filters filters--collapsible', filtersOpen && 'open')}>
+          <FilterToggle open={filtersOpen} onToggle={() => setFiltersOpen((v) => !v)} count={filterCount} />
           <div className="filters__search"><Search size={15} /><input className="input" placeholder="Alıcı adı veya fatura no…" value={f.q} onChange={(e) => set('q', e.target.value)} /></div>
           <select className="select" value={f.scenario} onChange={(e) => set('scenario', e.target.value)}>
             <option value="">Tüm senaryolar</option>{scenarios.map((s) => <option key={s}>{s}</option>)}<option value="DEVIR">Devir bakiyesi</option>
@@ -101,7 +105,7 @@ export function Invoices() {
         {sorted.length === 0 ? <EmptyState icon={<FileText size={24} />} title="Fatura bulunamadı" text={invoices.length ? undefined : 'Faturaları Excel’den içe aktarın veya tek tek ekleyin.'} /> : (
           <>
             <div className="table-wrap">
-              <table className="table">
+              <table ref={cardRef} className="table table--cards">
                 <thead><tr>
                   <SortTh k="name" sort={sort} toggle={toggle}>Alıcı Adı</SortTh>
                   <SortTh k="no" sort={sort} toggle={toggle}>Fatura Numarası</SortTh>
@@ -156,6 +160,9 @@ export function Receipts() {
   const receipts = useDb((d) => d.receipts);
   const lookup = useAccountLookup();
   const { values: f, set } = useQueryFilters(RC_KEYS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const cardRef = useCardTable();
+  const filterCount = Object.entries(f).filter(([k, v]) => v && !['q', 'view', 'show', 'status', 'asof', 'sort'].includes(k)).length;
   const [edit, setEdit] = useState<{ item?: Receipt } | null>(null);
   const T = today();
   const accounts = useMemo(() => accountOptions(receipts), [receipts]);
@@ -204,7 +211,8 @@ export function Receipts() {
         </div>
       </div>
       <div className="card">
-        <div className="filters">
+        <div className={cx('filters filters--collapsible', filtersOpen && 'open')}>
+          <FilterToggle open={filtersOpen} onToggle={() => setFiltersOpen((v) => !v)} count={filterCount} />
           <div className="filters__search"><Search size={15} /><input className="input" placeholder="Firma adı…" value={f.q} onChange={(e) => set('q', e.target.value)} /></div>
           <select className="select" value={f.account} onChange={(e) => set('account', e.target.value)}>
             <option value="">Tüm hesaplar</option>{accounts.map((a) => <option key={a}>{a}</option>)}<option value="-">Hesap belirtilmemiş</option>
@@ -221,7 +229,7 @@ export function Receipts() {
         {sorted.length === 0 ? <EmptyState icon={<Wallet size={24} />} title="Tahsilat bulunamadı" text={receipts.length ? undefined : 'Gelen ödemeleri Excel’den içe aktarın veya tek tek ekleyin.'} /> : (
           <>
             <div className="table-wrap">
-              <table className="table">
+              <table ref={cardRef} className="table table--cards">
                 <thead><tr>
                   <SortTh k="name" sort={sort} toggle={toggle}>Firma</SortTh>
                   <SortTh k="amount" sort={sort} toggle={toggle} className="right">Miktar</SortTh>

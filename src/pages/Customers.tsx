@@ -1,13 +1,13 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { WhatsAppButton } from '@/components/Contact';
 import { Link, useNavigate } from 'react-router-dom';
 import { Building2, Download, Filter, Plus, Rows3, Search, Send, Upload, X } from 'lucide-react';
 import { useDb, usePermissions } from '@/data/store';
 import { CERTIFICATES, CERT_MAP, CITIES, CUSTOMER_STATUS, CYCLE_LABELS } from '@/lib/constants';
 import { useQueryFilters } from '@/lib/hooks';
-import { downloadCSV, fmtDate, fmtMoney, matches, monthlyValue, subscriptionNet } from '@/lib/utils';
+import { cx, downloadCSV, fmtDate, fmtMoney, matches, monthlyValue, subscriptionNet } from '@/lib/utils';
 import type { Customer } from '@/data/types';
-import { Avatar, Badge, EmptyState, MultiSelectFilter, PackagePill, PageHeader, Pagination, SortTh, usePagination, useSort } from '@/components/ui';
+import { Avatar, Badge, EmptyState, FilterToggle, MultiSelectFilter, useCardTable, PackagePill, PageHeader, Pagination, SortTh, usePagination, useSort } from '@/components/ui';
 
 const FILTER_KEYS = ['q', 'pkg', 'city', 'status', 'cycle', 'owner', 'cert', 'from', 'to'] as const;
 
@@ -20,6 +20,9 @@ export default function Customers() {
   const pkgMap = useMemo(() => new Map(packages.map((p) => [p.id, p])), [packages]);
   const userMap = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const { values: f, set, clear, activeCount } = useQueryFilters(FILTER_KEYS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const cardRef = useCardTable();
+  const filterCount = Object.entries(f).filter(([k, v]) => v && !['q', 'view', 'show', 'status', 'asof', 'sort'].includes(k)).length;
 
   const selPkgs = useMemo(() => (f.pkg ? f.pkg.split(',') : []), [f.pkg]);
   const filtered = useMemo(() => customers.filter((c) =>
@@ -80,7 +83,8 @@ export default function Customers() {
         </>}
       />
       <div className="card">
-        <div className="filters">
+        <div className={cx('filters filters--collapsible', filtersOpen && 'open')}>
+          <FilterToggle open={filtersOpen} onToggle={() => setFiltersOpen((v) => !v)} count={filterCount} />
           <div className="filters__search">
             <Search size={15} />
             <input className="input" placeholder="Firma, yetkili, vergi no, telefon…" value={f.q} onChange={(e) => set('q', e.target.value)} />
@@ -130,7 +134,7 @@ export default function Customers() {
         ) : (
           <>
             <div className="table-wrap">
-              <table className="table">
+              <table ref={cardRef} className="table table--cards">
                 <thead>
                   <tr>
                     <SortTh k="name" sort={sort} toggle={toggle}>Firma</SortTh>

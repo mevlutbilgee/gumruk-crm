@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { PhoneWithWhatsApp } from '@/components/Contact';
+import { ContactActions, PhoneWithWhatsApp } from '@/components/Contact';
+import { listHref } from '@/lib/hooks';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowRightLeft, Calendar, Mail, MapPin, Pencil, Send, Trash2 } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
@@ -38,7 +39,7 @@ export default function LeadDetail() {
   };
   const remove = async () => {
     if (await confirm({ title: 'Aday silinsin mi?', message: `“${l.companyName}” kalıcı olarak silinecek.`, confirmText: 'Sil', danger: true })) {
-      actions.deleteLead(l.id); toast('Aday silindi.'); navigate('/leads');
+      actions.deleteLead(l.id); toast('Aday silindi.'); navigate(listHref('/leads'));
     }
   };
 
@@ -47,7 +48,7 @@ export default function LeadDetail() {
 
   return (
     <>
-      <PageHeader crumbs={<><Link to="/leads">Potansiyel Müşteriler</Link> / <span>{l.companyName}</span></>} title="" />
+      <PageHeader back={{ to: listHref('/leads'), label: 'Potansiyel Müşteriler' }} crumbs={<><Link to={listHref('/leads')}>Potansiyel Müşteriler</Link> / <span>{l.companyName}</span></>} title="" />
       <div className="card" style={{ marginTop: -18, marginBottom: 20 }}>
         <div className="profile">
           <Avatar name={l.companyName} size="lg" />
@@ -64,15 +65,16 @@ export default function LeadDetail() {
               <span><Calendar size={14} /> Kayıt: {fmtDate(l.createdAt)}</span>
             </div>
           </div>
-          <div className="row wrap">
-            {can('messages.send') && l.email && !l.convertedCustomerId && <button className="btn btn-secondary" onClick={() => navigate('/messages?tab=compose', { state: { audience: 'leads', ids: [l.id] } })}><Send size={15} /> E-posta gönder</button>}
+          <ContactActions phone={l.phone} email={l.email} />
+          <div className="row wrap profile__actions">
+            {can('messages.send') && l.email && !l.convertedCustomerId && <button className="btn btn-secondary" title="Şablon ve değişkenlerle e-posta" onClick={() => navigate('/messages?tab=compose', { state: { audience: 'leads', ids: [l.id] } })}><Send size={15} /> Bilgilendirme gönder</button>}
             {l.convertedCustomerId ? (
-              <Link to={`/customers/${l.convertedCustomerId}`} className="btn btn-secondary">Müşteri kartına git</Link>
+              <Link to={`/customers/${l.convertedCustomerId}`} className="btn btn-secondary profile__primary">Müşteri kartına git</Link>
             ) : can('customers.create') && l.stage !== 'lost' && (
-              <button className="btn btn-success" onClick={convert}><ArrowRightLeft size={15} /> Müşteriye dönüştür</button>
+              <button className="btn btn-success profile__primary" onClick={convert}><ArrowRightLeft size={15} /> Müşteriye dönüştür</button>
             )}
             {canEdit && <Link to={`/leads/${l.id}/edit`} className="btn btn-secondary"><Pencil size={15} /> Düzenle</Link>}
-            {can('leads.delete') && <button className="btn btn-danger-ghost" onClick={remove}><Trash2 size={15} /></button>}
+            {can('leads.delete') && <button className="btn btn-danger-ghost profile__delete" onClick={remove} aria-label="Adayı sil" title="Sil"><Trash2 size={15} /></button>}
           </div>
         </div>
         {/* Aşama ilerlemesi */}

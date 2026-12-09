@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { listHref } from '@/lib/hooks';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle, AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ClipboardPaste, FileSpreadsheet, FileText,
@@ -219,7 +220,8 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
   return (
     <>
       <PageHeader
-        crumbs={<><Link to={base}>{label.plural}</Link> / <span>{mode === 'bulk' ? 'Toplu Ekle' : 'İçe Aktar'}</span></>}
+        back={{ to: listHref(base), label: label.plural }}
+        crumbs={<><Link to={listHref(base)}>{label.plural}</Link> / <span>{mode === 'bulk' ? 'Toplu Ekle' : 'İçe Aktar'}</span></>}
         title={mode === 'bulk' ? `Toplu Ekle · ${label.plural}` : `İçe Aktar · ${label.plural}`}
         description={mode === 'bulk'
           ? 'Excel veya Google Sheets’ten satırları kopyalayıp tabloya yapıştırın ya da doğrudan yazın. Hatalı hücreler anında işaretlenir.'

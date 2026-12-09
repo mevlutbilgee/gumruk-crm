@@ -5,7 +5,7 @@ import { actions, useDb, usePermissions } from '@/data/store';
 import { BANK_ACCOUNTS, PAYMENT_METHODS } from '@/lib/constants';
 import { fmtDate, fmtMoney, isOverdue, relativeDays, today } from '@/lib/utils';
 import type { Payment } from '@/data/types';
-import { Badge, EmptyState, Field, Modal, PackagePill, Pagination, Switch, useConfirm, usePagination, useToast } from './ui';
+import { Badge, EmptyState, Field, Modal, PackagePill, Pagination, Switch, useCardTable, useConfirm, usePagination, useToast } from './ui';
 
 export function paymentBadge(p: Payment) {
   if (p.status === 'paid') return <Badge tone="success" dot>Ödendi</Badge>;
@@ -23,6 +23,7 @@ export default function PaymentsTable({ rows, showCustomer = true, pageSize = 15
   const custMap = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
   const pkgMap = useMemo(() => new Map(packages.map((p) => [p.id, p])), [packages]);
   const pg = usePagination(rows, pageSize);
+  const cardRef = useCardTable();
   const [paying, setPaying] = useState<Payment | null>(null);
   const blank = { method: 'transfer' as NonNullable<Payment['method']>, paidAt: today(), invoiceNo: '', toLedger: true, account: BANK_ACCOUNTS[0] };
   const [form, setForm] = useState(blank);
@@ -32,7 +33,7 @@ export default function PaymentsTable({ rows, showCustomer = true, pageSize = 15
   return (
     <>
       <div className="table-wrap">
-        <table className="table">
+        <table ref={cardRef} className="table table--cards">
           <thead>
             <tr>
               {showCustomer && <th>Müşteri</th>}
