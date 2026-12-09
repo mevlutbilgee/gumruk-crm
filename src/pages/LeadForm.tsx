@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Award, Building2, Package, Save, TrendingUp } from 'lucide-react';
+import { Award, Building2, ClipboardCheck, Package, PhoneCall, Save, TrendingUp } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
-import { CERTIFICATES, CITIES, LEAD_SOURCES, LEAD_STAGES, SECTORS, STAGE_MAP } from '@/lib/constants';
+import { CERTIFICATES, CITIES, LEAD_FOLLOW_STATUSES, LEAD_PLANNING, LEAD_QUESTIONS, LEAD_SOURCES, LEAD_STAGES, SECTORS, STAGE_MAP } from '@/lib/constants';
 import { addDays, today } from '@/lib/utils';
-import type { Lead, LeadSource, LeadStage } from '@/data/types';
-import { ChipSelect, EmptyState, Field, PageHeader, useToast } from '@/components/ui';
+import type { Lead, LeadQuestionKey, LeadSource, LeadStage } from '@/data/types';
+import { ChipSelect, EmptyState, Field, PageHeader, Segmented, useToast } from '@/components/ui';
 import PackageLinesEditor, { type PackageLine } from '@/components/PackageLinesEditor';
 
 type Form = Omit<Lead, 'id' | 'createdAt' | 'updatedAt' | 'interests' | 'tags'> & { tags: string };
@@ -18,7 +18,8 @@ export default function LeadForm() {
   const existing = useDb((d) => d.leads.find((l) => l.id === id));
   const users = useDb((d) => d.users.filter((u) => u.active));
   const [form, setForm] = useState<Form>(() => existing ? { ...existing, certificates: existing.certificates ?? [], tags: existing.tags.join(', ') } : {
-    companyName: '', sector: SECTORS[0], contactName: '', contactTitle: '', email: '', phone: '', city: 'İstanbul',
+    leadCode: '', companyName: '', sector: SECTORS[0], contactName: '', contactTitle: '', email: '', phone: '', city: 'İstanbul', district: '',
+    followStatus: 'Takipte', planning: '', reference: '', lastContactDate: today(), lastMeetingDate: '', profile: {},
     source: 'website', stage: 'new', probability: 10, expectedCloseDate: addDays(today(), 30), ownerId: user?.id ?? '', tags: '', certificates: [], notes: '',
   });
   const [lines, setLines] = useState<PackageLine[]>(() => (existing?.interests ?? []).map((i, k) => ({ key: String(k), ...i })));
@@ -31,13 +32,15 @@ export default function LeadForm() {
     ev.preventDefault();
     const e: Record<string, string> = {};
     if (!form.companyName.trim()) e.companyName = 'Firma adı zorunludur.';
-    if (!form.contactName.trim()) e.contactName = 'Yetkili kişi zorunludur.';
     if (form.email && !/^\S+@\S+\.\S+$/.test(form.email)) e.email = 'Geçerli bir e-posta girin.';
     if (form.stage === 'lost' && !form.lostReason?.trim()) e.lostReason = 'Kaybedilme nedenini girin.';
     setErrors(e);
     if (Object.keys(e).length) { toast('Lütfen işaretli alanları kontrol edin.', 'error'); return; }
+    const opt = (v?: string) => (v && v.trim() ? v.trim() : undefined);
     const saved = actions.saveLead({
       ...form, id: existing?.id,
+      leadCode: opt(form.leadCode), district: opt(form.district), followStatus: opt(form.followStatus), planning: opt(form.planning),
+      reference: opt(form.reference), lastContactDate: opt(form.lastContactDate), lastMeetingDate: opt(form.lastMeetingDate),
       tags: form.tags.split(',').map((t) => t.trim()).filter(Boolean),
       interests: lines.map((l) => ({ packageId: l.packageId, billingCycle: l.billingCycle, discountType: l.discountType, discountValue: l.discountValue || 0 })),
     });
@@ -61,26 +64,50 @@ export default function LeadForm() {
           <div className="form-section__title"><Building2 size={16} /> Firma & İletişim</div>
           <div className="form-section__desc">Aday firmanın temel bilgileri.</div>
           <div className="form-grid-3">
+            <Field label="Müşteri ID" hint="İsteğe bağlı, kendi numaranız"><input className="input" value={form.leadCode ?? ''} onChange={(e) => set('leadCode', e.target.value)} placeholder="PM-0101" /></Field>
             <Field label="Firma adı" required error={errors.companyName} className="span-2">
               <input className={`input ${errors.companyName ? 'invalid' : ''}`} value={form.companyName} onChange={(e) => set('companyName', e.target.value)} />
             </Field>
             <Field label="Sektör">
-              <select className="select" value={form.sector} onChange={(e) => set('sector', e.target.value)}>{SECTORS.map((s) => <option key={s}>{s}</option>)}</select>
+              <select className="select" value={form.sector} onChange={(e) => set('sector', e.target.value)}>
+                {!SECTORS.includes(form.sector) && <option value={form.sector}>{form.sector || '—'}</option>}
+                {SECTORS.map((s) => <option key={s}>{s}</option>)}
+              </select>
             </Field>
-            <Field label="Yetkili adı soyadı" required error={errors.contactName}>
-              <input className={`input ${errors.contactName ? 'invalid' : ''}`} value={form.contactName} onChange={(e) => set('contactName', e.target.value)} />
+            <Field label="İl">
+              <select className="select" value={form.city} onChange={(e) => set('city', e.target.value)}>
+                {!CITIES.includes(form.city) && <option value={form.city}>{form.city || '—'}</option>}
+                {CITIES.map((c) => <option key={c}>{c}</option>)}
+              </select>
             </Field>
+            <Field label="İlçe"><input className="input" value={form.district ?? ''} onChange={(e) => set('district', e.target.value)} /></Field>
+            <Field label="İlgili kişi"><input className="input" value={form.contactName} onChange={(e) => set('contactName', e.target.value)} /></Field>
             <Field label="Ünvan"><input className="input" value={form.contactTitle ?? ''} onChange={(e) => set('contactTitle', e.target.value)} /></Field>
-            <Field label="Şehir">
-              <select className="select" value={form.city} onChange={(e) => set('city', e.target.value)}>{CITIES.map((c) => <option key={c}>{c}</option>)}</select>
-            </Field>
-            <Field label="E-posta" error={errors.email}><input className="input" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} /></Field>
             <Field label="Telefon"><input className="input" value={form.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
-            <Field label="Kaynak">
+            <Field label="E-posta" error={errors.email}><input className="input" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} /></Field>
+            <Field label="Referans kişi/kaynak"><input className="input" value={form.reference ?? ''} onChange={(e) => set('reference', e.target.value)} placeholder="Örn. Fuar, Ahmet Bey" /></Field>
+            <Field label="Kaynak türü">
               <select className="select" value={form.source} onChange={(e) => set('source', e.target.value as LeadSource)}>
                 {Object.entries(LEAD_SOURCES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </Field>
+          </div>
+        </div>
+
+        <div className="form-section">
+          <div className="form-section__title"><PhoneCall size={16} /> Takip</div>
+          <div className="form-section__desc">Adayın durumu, bir sonraki adım ve son iletişim tarihleri.</div>
+          <div className="form-grid-3">
+            <Field label="Durum">
+              <input className="input" list="lead-follow" value={form.followStatus ?? ''} onChange={(e) => set('followStatus', e.target.value)} />
+              <datalist id="lead-follow">{LEAD_FOLLOW_STATUSES.map((x) => <option key={x} value={x} />)}</datalist>
+            </Field>
+            <Field label="Planlama" className="span-2">
+              <input className="input" list="lead-plan" value={form.planning ?? ''} onChange={(e) => set('planning', e.target.value)} placeholder="Örn. Aranacak, Ziyaret edilecek" />
+              <datalist id="lead-plan">{LEAD_PLANNING.map((x) => <option key={x} value={x} />)}</datalist>
+            </Field>
+            <Field label="Son iletişim tarihi"><input type="date" className="input" value={form.lastContactDate ?? ''} onChange={(e) => set('lastContactDate', e.target.value)} /></Field>
+            <Field label="Son görüşme tarihi"><input type="date" className="input" value={form.lastMeetingDate ?? ''} onChange={(e) => set('lastMeetingDate', e.target.value)} /></Field>
           </div>
         </div>
 
@@ -108,6 +135,26 @@ export default function LeadForm() {
                 <input className="input" value={form.lostReason ?? ''} onChange={(e) => set('lostReason', e.target.value)} />
               </Field>
             )}
+          </div>
+        </div>
+
+        <div className="form-section">
+          <div className="form-section__title"><ClipboardCheck size={16} /> Ön Değerlendirme</div>
+          <div className="form-section__desc">Firmanın dış ticaret profili. Bilinmeyenleri boş bırakın.</div>
+          <div className="qa-grid">
+            {LEAD_QUESTIONS.map((q) => {
+              const v = form.profile?.[q.key];
+              return (
+                <div key={q.key} className="qa-item">
+                  <span>{q.label}</span>
+                  <Segmented value={v === true ? 'y' : v === false ? 'n' : ''} onChange={(x) => setForm((f) => {
+                    const profile: Partial<Record<LeadQuestionKey, boolean>> = { ...f.profile };
+                    if (x === '') delete profile[q.key]; else profile[q.key] = x === 'y';
+                    return { ...f, profile };
+                  })} options={[{ value: 'y', label: 'Evet' }, { value: 'n', label: 'Hayır' }, { value: '', label: '—' }]} />
+                </div>
+              );
+            })}
           </div>
         </div>
 

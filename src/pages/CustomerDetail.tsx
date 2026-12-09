@@ -3,13 +3,15 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Globe, Mail, MapPin, Pencil, Phone, Trash2 } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { CUSTOMER_STATUS, CYCLE_LABELS } from '@/lib/constants';
-import { cx, fmtDate, fmtMoney, isOverdue, monthlyValue, subscriptionNet } from '@/lib/utils';
+import { cx, fmtDate, fmtMoney, isOverdue, monthlyValue, subscriptionNet, today } from '@/lib/utils';
 import { Avatar, Badge, CertBadges, EmptyState, PageHeader, useConfirm, useToast } from '@/components/ui';
 import PaymentsTable from '@/components/PaymentsTable';
 import ActivityFeed from '@/components/ActivityFeed';
 import TaskList from '@/components/TaskList';
+import AccountStatement from '@/components/AccountStatement';
+import { useAccounts } from './Finance';
 
-type Tab = 'overview' | 'payments' | 'activity' | 'tasks';
+type Tab = 'overview' | 'account' | 'payments' | 'activity' | 'tasks';
 
 export default function CustomerDetail() {
   const { id } = useParams();
@@ -24,6 +26,9 @@ export default function CustomerDetail() {
   const users = useDb((d) => d.users);
   const activityCount = useDb((d) => d.activities.filter((a) => a.entityType === 'customer' && a.entityId === id).length);
   const [tab, setTab] = useState<Tab>('overview');
+  const [asOf, setAsOf] = useState(today());
+  const accounts = useAccounts(asOf);
+  const account = accounts.find((a) => a.key === `c:${id}`) ?? null;
 
   const payments = useMemo(() => allPayments.filter((p) => p.customerId === id).sort((a, b) => b.dueDate.localeCompare(a.dueDate)), [allPayments, id]);
   const tasks = useMemo(() => allTasks.filter((t) => t.relatedType === 'customer' && t.relatedId === id), [allTasks, id]);
@@ -70,14 +75,15 @@ export default function CustomerDetail() {
         <div className="profile__stats">
           <div className="profile__stat"><div className="v">{fmtMoney(mrr)}</div><div className="l">Aylık değer (MRR)</div></div>
           <div className="profile__stat"><div className="v">{fmtMoney(mrr * 12)}</div><div className="l">Yıllık değer</div></div>
-          <div className="profile__stat"><div className="v text-success">{fmtMoney(paid)}</div><div className="l">Toplam tahsilat</div></div>
+          <div className="profile__stat"><div className="v text-success">{fmtMoney(account?.paid ?? paid)}</div><div className="l">Toplam tahsilat</div></div>
+          {can('payments.view') && <div className="profile__stat"><button className="link-btn" onClick={() => setTab('account')}><div className={cx('v', (account?.balance ?? 0) > 0.009 && 'text-danger')}>{fmtMoney(account?.balance ?? 0)}</div></button><div className="l">Cari bakiye</div></div>}
           <div className="profile__stat"><div className={cx('v', overdue.length > 0 && 'text-danger')}>{fmtMoney(overdue.reduce((a, p) => a + p.amount, 0))}</div><div className="l">Geciken ({overdue.length})</div></div>
           <div className="profile__stat"><div className="v">{next ? fmtDate(next.dueDate) : '—'}</div><div className="l">Sonraki ödeme {next ? `· ${fmtMoney(next.amount)}` : ''}</div></div>
         </div>
       </div>
 
       <div className="tabs">
-        {([['overview', 'Genel Bakış'], ['payments', 'Ödemeler', payments.length], ['activity', 'Aktiviteler', activityCount], ['tasks', 'Görevler', tasks.filter((t) => !t.done).length]] as const).map(([k, l, n]) => (
+        {([['overview', 'Genel Bakış'], ...(can('payments.view') ? [['account', 'Cari Hesap', (account?.invoices.length ?? 0) + (account?.receipts.length ?? 0)] as const] : []), ['payments', 'Ödeme Planı', payments.length], ['activity', 'Aktiviteler', activityCount], ['tasks', 'Görevler', tasks.filter((t) => !t.done).length]] as const).map(([k, l, n]) => (
           <button key={k} className={cx('tab', tab === k && 'active')} onClick={() => setTab(k)}>{l}{n !== undefined && <span className="count">{n}</span>}</button>
         ))}
       </div>
@@ -129,6 +135,7 @@ export default function CustomerDetail() {
           </div>
         </div>
       )}
+      {tab === 'account' && <AccountStatement account={account} customerId={c.id} name={c.companyName} asOf={asOf} onAsOf={setAsOf} />}
       {tab === 'payments' && <div className="card"><PaymentsTable rows={payments} showCustomer={false} /></div>}
       {tab === 'activity' && <ActivityFeed entityType="customer" entityId={c.id} canEdit={can('customers.edit')} />}
       {tab === 'tasks' && <div className="card"><TaskList tasks={tasks} relatedType="customer" relatedId={c.id} /></div>}

@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Columns3, Download, List, Plus, Rows3, Search, Target, Upload } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
-import { CITIES, LEAD_SOURCES, LEAD_STAGES, STAGE_MAP } from '@/lib/constants';
+import { CITIES, LEAD_FOLLOW_STATUSES, LEAD_PLANNING, LEAD_QUESTIONS, LEAD_SOURCES, LEAD_STAGES, STAGE_MAP } from '@/lib/constants';
 import { useQueryFilters } from '@/lib/hooks';
 import { applyDiscount, cx, downloadCSV, fmtDate, fmtMoney, listPriceFor, matches } from '@/lib/utils';
+import { followTone } from './LeadDetail';
 import type { Lead, LeadStage, ServicePackage } from '@/data/types';
 import { Avatar, Badge, EmptyState, MultiSelectFilter, PackagePill, PageHeader, Pagination, Segmented, SortTh, usePagination, useSort, useToast } from '@/components/ui';
 
@@ -15,7 +16,7 @@ export const leadValue = (l: Lead, pkgMap: Map<string, ServicePackage>) =>
     return a + (i.billingCycle === 'monthly' ? net * 12 : net);
   }, 0);
 
-const KEYS = ['q', 'pkg', 'city', 'stage', 'source', 'owner', 'from', 'to', 'view'] as const;
+const KEYS = ['q', 'pkg', 'city', 'stage', 'source', 'owner', 'from', 'to', 'view', 'follow', 'plan'] as const;
 
 export default function Leads() {
   const { can } = usePermissions();
@@ -33,16 +34,21 @@ export default function Leads() {
 
   const selPkgs = useMemo(() => (f.pkg ? f.pkg.split(',') : []), [f.pkg]);
   const filtered = useMemo(() => leads.filter((l) =>
-    matches(f.q, l.companyName, l.contactName, l.email, l.phone) &&
+    matches(f.q, l.companyName, l.contactName, l.email, l.phone, l.leadCode, l.reference, l.district) &&
+    (!f.follow || (l.followStatus ?? '') === f.follow) && (!f.plan || (l.planning ?? '') === f.plan) &&
     (selPkgs.length === 0 || l.interests.some((i) => selPkgs.includes(i.packageId))) &&
     (!f.city || l.city === f.city) && (!f.stage || l.stage === f.stage) &&
     (!f.source || l.source === f.source) && (!f.owner || l.ownerId === f.owner) &&
     (!f.from || l.createdAt.slice(0, 10) >= f.from) && (!f.to || l.createdAt.slice(0, 10) <= f.to),
-  ), [leads, f.q, selPkgs, f.city, f.stage, f.source, f.owner, f.from, f.to]);
+  ), [leads, f.q, selPkgs, f.city, f.stage, f.source, f.owner, f.from, f.to, f.follow, f.plan]);
+  const followOpts = useMemo(() => [...new Set([...LEAD_FOLLOW_STATUSES, ...leads.map((l) => l.followStatus ?? '').filter(Boolean)])], [leads]);
+  const planOpts = useMemo(() => [...new Set([...LEAD_PLANNING, ...leads.map((l) => l.planning ?? '').filter(Boolean)])], [leads]);
 
   const { sorted, sort, toggle } = useSort(filtered, { key: 'created', dir: 'desc' }, {
     name: (l) => l.companyName, city: (l) => l.city, value: (l) => leadValue(l, pkgMap), created: (l) => l.createdAt,
     close: (l) => l.expectedCloseDate ?? '', stage: (l) => LEAD_STAGES.findIndex((s) => s.key === l.stage),
+    code: (l) => l.leadCode ?? '', follow: (l) => l.followStatus ?? '', plan: (l) => l.planning ?? '',
+    contact: (l) => l.lastContactDate ?? '', meeting: (l) => l.lastMeetingDate ?? '',
   });
   const pg = usePagination(sorted, 12);
   const openPipeline = filtered.filter((l) => !['won', 'lost'].includes(l.stage));
@@ -58,10 +64,14 @@ export default function Leads() {
     setDragId(null); setOverStage(null);
   };
 
+  // Dışa aktarma: “Potansiyel Müşteriler” Excel düzeniyle aynı sütunlar (tekrar içe aktarılabilir)
+  const yn = (v?: boolean) => (v === undefined ? '' : v ? 'Evet' : 'Hayır');
   const exportCsv = () => downloadCSV('potansiyel-musteriler.csv', [
-    ['Firma', 'Yetkili', 'E-posta', 'Telefon', 'Şehir', 'Sektör', 'Kaynak', 'Aşama', 'Olasılık %', 'İlgilenilen Paketler', 'Tahmini Yıllık Değer', 'Tahmini Kapanış', 'Sertifikalar', 'Temsilci'],
-    ...sorted.map((l) => [l.companyName, l.contactName, l.email, l.phone, l.city, l.sector, LEAD_SOURCES[l.source], STAGE_MAP[l.stage].label, l.probability,
-      l.interests.map((i) => pkgMap.get(i.packageId)?.name).join(' | '), Math.round(leadValue(l, pkgMap)), l.expectedCloseDate ?? '', (l.certificates ?? []).join(', '), userMap.get(l.ownerId)?.name ?? '']),
+    ['Müşteri ID', 'Firma Adı', 'İl', 'İlçe', 'Durum', 'Planlama', 'Sektör', 'İlgili Kişi', 'Ünvan', 'Referans kişi/kaynak', 'İlgilenilen Ürün/Hizmet Grubu',
+      'Son İletişim Tarihi', 'Notlar', 'Son Görüşme Tarihi', 'Telefon', 'E-posta', ...LEAD_QUESTIONS.map((q) => q.label), 'Aşama', 'Temsilci'],
+    ...sorted.map((l) => [l.leadCode ?? '', l.companyName, l.city, l.district ?? '', l.followStatus ?? '', l.planning ?? '', l.sector, l.contactName, l.contactTitle ?? '',
+      l.reference ?? '', l.interests.map((i) => pkgMap.get(i.packageId)?.name).join(', '), fmtDate(l.lastContactDate).replace('—', ''), l.notes ?? '',
+      fmtDate(l.lastMeetingDate).replace('—', ''), l.phone, l.email, ...LEAD_QUESTIONS.map((q) => yn(l.profile?.[q.key])), STAGE_MAP[l.stage].label, userMap.get(l.ownerId)?.name ?? '']),
   ]);
 
   return (
@@ -88,8 +98,14 @@ export default function Leads() {
           </div>
           <MultiSelectFilter label="Hizmet" allLabel="Tüm hizmetler" value={selPkgs} onChange={(v) => set('pkg', v.join(','))}
             options={packages.map((p) => ({ value: p.id, label: p.name, sub: p.code, color: p.color }))} />
+          <select className="select" value={f.follow} onChange={(e) => set('follow', e.target.value)}>
+            <option value="">Tüm durumlar</option>{followOpts.map((x) => <option key={x}>{x}</option>)}
+          </select>
+          <select className="select" value={f.plan} onChange={(e) => set('plan', e.target.value)}>
+            <option value="">Tüm planlamalar</option>{planOpts.map((x) => <option key={x}>{x}</option>)}
+          </select>
           <select className="select" value={f.city} onChange={(e) => set('city', e.target.value)}>
-            <option value="">Tüm şehirler</option>{CITIES.map((c) => <option key={c}>{c}</option>)}
+            <option value="">Tüm iller</option>{CITIES.map((c) => <option key={c}>{c}</option>)}
           </select>
           {view === 'list' && (
             <select className="select" value={f.stage} onChange={(e) => set('stage', e.target.value)}>
@@ -130,7 +146,13 @@ export default function Leads() {
                         onDragStart={() => setDragId(l.id)} onDragEnd={() => { setDragId(null); setOverStage(null); }}
                         onClick={() => navigate(`/leads/${l.id}`)}>
                         <div className="kcard__title">{l.companyName}</div>
-                        <div className="subtle">{l.contactName} · {l.city}</div>
+                        <div className="subtle">{[l.contactName, l.city].filter(Boolean).join(' · ')}</div>
+                        {(l.followStatus || l.planning) && (
+                          <div className="row wrap gap-sm" style={{ marginTop: 6 }}>
+                            {l.followStatus && <Badge tone={followTone(l.followStatus)}>{l.followStatus}</Badge>}
+                            {l.planning && <Badge tone="info">{l.planning}</Badge>}
+                          </div>
+                        )}
                         <div className="row wrap gap-sm" style={{ marginTop: 8 }}>
                           {l.interests.map((i) => <PackagePill key={i.packageId} pkg={pkgMap.get(i.packageId)} />)}
                         </div>
@@ -155,24 +177,31 @@ export default function Leads() {
                 <table className="table">
                   <thead><tr>
                     <SortTh k="name" sort={sort} toggle={toggle}>Firma</SortTh>
-                    <SortTh k="city" sort={sort} toggle={toggle}>Şehir</SortTh>
-                    <th>İlgilendiği Paketler</th>
+                    <SortTh k="city" sort={sort} toggle={toggle}>İl / İlçe</SortTh>
+                    <SortTh k="follow" sort={sort} toggle={toggle}>Durum</SortTh>
+                    <SortTh k="plan" sort={sort} toggle={toggle}>Planlama</SortTh>
+                    <th>İlgilenilen Hizmetler</th>
+                    <SortTh k="contact" sort={sort} toggle={toggle}>Son İletişim</SortTh>
+                    <SortTh k="meeting" sort={sort} toggle={toggle}>Son Görüşme</SortTh>
                     <SortTh k="stage" sort={sort} toggle={toggle}>Aşama</SortTh>
-                    <th>Kaynak</th>
                     <SortTh k="value" sort={sort} toggle={toggle} className="right">Tahmini Değer</SortTh>
-                    <SortTh k="close" sort={sort} toggle={toggle}>Tahmini Kapanış</SortTh>
                     <th>Temsilci</th>
                   </tr></thead>
                   <tbody>
                     {pg.slice.map((l) => (
                       <tr key={l.id} className="clickable" onClick={() => navigate(`/leads/${l.id}`)}>
-                        <td><div className="company-cell"><Avatar name={l.companyName} /><div><div className="company-cell__name">{l.companyName}</div><div className="company-cell__sub">{l.contactName} · {l.sector}</div></div></div></td>
-                        <td>{l.city}</td>
+                        <td><div className="company-cell"><Avatar name={l.companyName} /><div>
+                          <div className="company-cell__name">{l.companyName}</div>
+                          <div className="company-cell__sub">{[l.leadCode && `#${l.leadCode}`, l.contactName, l.contactTitle, l.sector].filter(Boolean).join(' · ')}</div>
+                        </div></div></td>
+                        <td>{l.city || '—'}{l.district && <div className="subtle">{l.district}</div>}</td>
+                        <td>{l.followStatus ? <Badge tone={followTone(l.followStatus)}>{l.followStatus}</Badge> : <span className="subtle">—</span>}</td>
+                        <td>{l.planning || <span className="subtle">—</span>}</td>
                         <td><div className="row wrap gap-sm">{l.interests.map((i) => <PackagePill key={i.packageId} pkg={pkgMap.get(i.packageId)} />)}</div></td>
+                        <td className="num nowrap">{fmtDate(l.lastContactDate)}</td>
+                        <td className="num nowrap">{fmtDate(l.lastMeetingDate)}</td>
                         <td><Badge tone={STAGE_MAP[l.stage].tone} dot>{STAGE_MAP[l.stage].label}</Badge></td>
-                        <td className="muted">{LEAD_SOURCES[l.source]}</td>
                         <td className="right num strong">{fmtMoney(leadValue(l, pkgMap))}<div className="subtle">%{l.probability}</div></td>
-                        <td className="num nowrap">{fmtDate(l.expectedCloseDate)}</td>
                         <td>{userMap.get(l.ownerId) && <Avatar name={userMap.get(l.ownerId)!.name} size="sm" />}</td>
                       </tr>
                     ))}

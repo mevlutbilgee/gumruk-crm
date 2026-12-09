@@ -2,12 +2,14 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowRightLeft, Calendar, Mail, MapPin, Pencil, Phone, Trash2 } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
-import { CYCLE_LABELS, LEAD_SOURCES, LEAD_STAGES, STAGE_MAP } from '@/lib/constants';
+import { CYCLE_LABELS, LEAD_QUESTIONS, LEAD_SOURCES, LEAD_STAGES, STAGE_MAP } from '@/lib/constants';
 import { applyDiscount, cx, fmtDate, fmtMoney, listPriceFor } from '@/lib/utils';
 import { Avatar, Badge, CertBadges, EmptyState, PageHeader, useConfirm, useToast } from '@/components/ui';
 import ActivityFeed from '@/components/ActivityFeed';
 import TaskList from '@/components/TaskList';
 import { leadValue } from './Leads';
+
+export const followTone = (s: string) => (/pasif|olumsuz|iptal/i.test(s) ? 'neutral' as const : /takip/i.test(s) ? 'primary' as const : 'info' as const);
 
 export default function LeadDetail() {
   const { id } = useParams();
@@ -49,9 +51,13 @@ export default function LeadDetail() {
         <div className="profile">
           <Avatar name={l.companyName} size="lg" />
           <div className="profile__main">
-            <div className="profile__name">{l.companyName} <Badge tone={stage.tone} dot>{stage.label}</Badge>{l.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>
+            <div className="profile__name">{l.companyName} <Badge tone={stage.tone} dot>{stage.label}</Badge>
+              {l.followStatus && <Badge tone={followTone(l.followStatus)}>{l.followStatus}</Badge>}
+              {l.planning && <Badge tone="info">{l.planning}</Badge>}
+              {l.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>
             <div className="profile__meta">
-              <span><MapPin size={14} /> {l.city}</span>
+              {l.leadCode && <span className="num">#{l.leadCode}</span>}
+              <span><MapPin size={14} /> {l.city || '—'}{l.district ? ` / ${l.district}` : ''}</span>
               {l.email && <span><Mail size={14} /> <a href={`mailto:${l.email}`}>{l.email}</a></span>}
               {l.phone && <span><Phone size={14} /> {l.phone}</span>}
               <span><Calendar size={14} /> Kayıt: {fmtDate(l.createdAt)}</span>
@@ -119,13 +125,27 @@ export default function LeadDetail() {
             })}
           </div>
           <div className="card">
+            <div className="card__head"><h3>Ön Değerlendirme</h3></div>
+            <div className="card__body qa-list">
+              {LEAD_QUESTIONS.map((q) => {
+                const v = l.profile?.[q.key];
+                return <div key={q.key}><span>{q.label}</span>{v === undefined ? <span className="subtle">—</span> : <Badge tone={v ? 'success' : 'neutral'}>{v ? 'Evet' : 'Hayır'}</Badge>}</div>;
+              })}
+            </div>
+          </div>
+          <div className="card">
             <div className="card__head"><h3>Detaylar</h3></div>
             <div className="card__body">
               <dl className="dl">
-                <dt>Yetkili</dt><dd>{l.contactName}{l.contactTitle && <div className="subtle">{l.contactTitle}</div>}</dd>
-                <dt>Sektör</dt><dd>{l.sector}</dd>
+                <dt>İlgili kişi</dt><dd>{l.contactName || '—'}{l.contactTitle && <div className="subtle">{l.contactTitle}</div>}</dd>
+                <dt>Sektör</dt><dd>{l.sector || '—'}</dd>
+                <dt>Durum</dt><dd>{l.followStatus || '—'}</dd>
+                <dt>Planlama</dt><dd>{l.planning || '—'}</dd>
+                <dt>Son iletişim</dt><dd>{fmtDate(l.lastContactDate)}</dd>
+                <dt>Son görüşme</dt><dd>{fmtDate(l.lastMeetingDate)}</dd>
+                <dt>Referans</dt><dd>{l.reference || '—'}</dd>
                   <dt>Sertifikalar</dt><dd><CertBadges codes={l.certificates} /></dd>
-                <dt>Kaynak</dt><dd>{LEAD_SOURCES[l.source]}</dd>
+                <dt>Kaynak türü</dt><dd>{LEAD_SOURCES[l.source]}</dd>
                 <dt>Temsilci</dt><dd>{owner?.name ?? '—'}</dd>
                 <dt>Son güncelleme</dt><dd>{fmtDate(l.updatedAt)}</dd>
                 {l.notes && <><dt>Notlar</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{l.notes}</dd></>}

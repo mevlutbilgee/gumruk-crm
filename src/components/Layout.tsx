@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Award, BarChart3, Bell, Building2, CalendarClock, CheckSquare, ChevronDown, LayoutDashboard, LogOut, Menu, Moon, Package,
-  Search, Settings, Ship, Sun, Target, UserCog, Users, Wallet,
+  Award, BarChart3, Bell, Building2, CalendarClock, CheckSquare, ChevronDown, FileText, LayoutDashboard, LogOut, Menu, Moon, Package,
+  Scale, Search, Settings, Ship, Sun, Target, UserCog, Users, Wallet,
 } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { DATA_MODE } from '@/data/supabase';
@@ -56,8 +56,13 @@ export default function Layout() {
       { to: '/', label: 'Gösterge Paneli', icon: <LayoutDashboard size={18} />, perm: 'dashboard.view' },
       { to: '/customers', label: 'Müşteriler', icon: <Building2 size={18} />, perm: 'customers.view' },
       { to: '/leads', label: 'Potansiyel Müşteriler', icon: <Target size={18} />, perm: 'leads.view', count: leadCount },
-      { to: '/payments', label: 'Ödemeler', icon: <Wallet size={18} />, perm: 'payments.view', count: overdueCount, alert: overdueCount > 0 },
       { to: '/tasks', label: 'Görevler', icon: <CheckSquare size={18} />, perm: 'tasks.view', count: openTasks || undefined },
+    ],
+    [
+      { to: '/finance', label: 'Cari Bakiye', icon: <Scale size={18} />, perm: 'payments.view' },
+      { to: '/finance/invoices', label: 'Faturalar', icon: <FileText size={18} />, perm: 'payments.view' },
+      { to: '/finance/receipts', label: 'Tahsilatlar', icon: <Wallet size={18} />, perm: 'payments.view' },
+      { to: '/payments', label: 'Ödeme Planı', icon: <CalendarClock size={18} />, perm: 'payments.view', count: overdueCount, alert: overdueCount > 0 },
     ],
     [
       { to: '/packages', label: 'Hizmet Paketleri', icon: <Package size={18} />, perm: 'packages.view' },
@@ -69,7 +74,7 @@ export default function Layout() {
       { to: '/settings', label: 'Ayarlar', icon: <Settings size={18} />, perm: 'settings.manage' },
     ],
   ];
-  const sections = ['Ana Menü', 'Hizmetler & Analiz', 'Yönetim'];
+  const sections = ['Ana Menü', 'Finans', 'Hizmetler & Analiz', 'Yönetim'];
 
   return (
     <div className="app">
@@ -89,7 +94,7 @@ export default function Layout() {
               <div key={gi}>
                 <div className="sidebar__section">{sections[gi]}</div>
                 {items.map((i) => (
-                  <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => cx('navlink', isActive && 'active')}>
+                  <NavLink key={i.to} to={i.to} end={i.to === '/' || i.to === '/finance'} className={({ isActive }) => cx('navlink', isActive && 'active')}>
                     {i.icon}<span>{i.label}</span>
                     {!!i.count && <span className={cx('navlink__count', i.alert && 'navlink__count--alert')}>{i.count}</span>}
                   </NavLink>

@@ -1,13 +1,13 @@
 // Hayali (demo) veri üreticisi. Deterministik PRNG kullanır; tarihler "bugün"e
 // göre göreli üretilir ki demo her zaman güncel görünsün.
-import { CERTIFICATES, DEFAULT_ROLE_PERMISSIONS, LEAD_STAGES, SECTORS, SEED_CITIES } from '@/lib/constants';
+import { BANK_ACCOUNTS, CERTIFICATES, DEFAULT_ROLE_PERMISSIONS, LEAD_PLANNING, LEAD_SOURCES, LEAD_STAGES, SECTORS, SEED_CITIES } from '@/lib/constants';
 import { addDays, addMonths, buildSchedule, listPriceFor, today, uid } from '@/lib/utils';
 import type {
-  Activity, ActivityType, AuditEntry, BillingCycle, Customer, Database, Lead, LeadSource, Payment,
+  Activity, ActivityType, AuditEntry, BillingCycle, Customer, Database, Invoice, Lead, LeadSource, Payment, Receipt,
   ServicePackage, Subscription, Task, User,
 } from './types';
 
-export const DB_VERSION = 7;
+export const DB_VERSION = 8;
 
 function mulberry32(a: number) {
   return () => {
@@ -205,10 +205,12 @@ export function createSeed(): Database {
 
   // ----- Sertifikalar (ayrı PRNG: diğer demo verisini değiştirmez) -----
   assignSeedCertificates(customers, leads);
+  leads.forEach((l, i) => Object.assign(l, seedLeadExtras(l, i)));
+  const { invoices, receipts } = seedFinance(customers, payments);
 
   return {
     version: DB_VERSION,
-    users, packages, customers, leads, payments, activities, tasks, audit,
+    users, packages, customers, leads, payments, invoices, receipts, activities, tasks, audit,
     emails: [],
     rolePermissions: structuredClone(DEFAULT_ROLE_PERMISSIONS),
     notification: {
@@ -243,6 +245,80 @@ export function assignSeedCertificates(customers: Customer[], leads: Lead[]) {
   };
   customers.forEach((c) => { c.certificates = certsFor(c.sector, 1); });
   leads.forEach((l) => { l.certificates = certsFor(l.sector, 0.6); });
+}
+
+/** Aday kayıtlarına Excel formatındaki takip alanlarını ekler (deterministik). */
+export function seedLeadExtras(l: Lead, i: number): Partial<Lead> {
+  const r = mulberry32(1000 + i);
+  const T = today();
+  const pick = <T,>(arr: readonly T[]) => arr[Math.floor(r() * arr.length)];
+  const yes = (p: number) => r() < p;
+  const exports = yes(0.75);
+  return {
+    leadCode: l.leadCode ?? `PM-${String(i + 1).padStart(4, '0')}`,
+    district: l.district ?? pick(['Merkez', 'Organize Sanayi', 'Serbest Bölge', 'Liman Bölgesi']),
+    followStatus: l.followStatus ?? (l.stage === 'lost' ? 'Pasif' : yes(0.85) ? 'Takipte' : 'Pasif'),
+    planning: l.planning ?? (l.stage === 'won' || l.stage === 'lost' ? undefined : pick([...LEAD_PLANNING, LEAD_PLANNING[0]])),
+    reference: l.reference ?? (l.source === 'referral' ? pick(['Mevcut müşteri referansı', 'Ticaret odası', 'Sektör derneği']) : LEAD_SOURCES[l.source]),
+    lastContactDate: l.lastContactDate ?? addDays(T, -Math.floor(r() * 30)),
+    lastMeetingDate: l.lastMeetingDate ?? (yes(0.6) ? addDays(T, -Math.floor(r() * 60) - 5) : undefined),
+    profile: l.profile ?? {
+      capacityReport: yes(0.6), imports: yes(0.7), exports,
+      hasDiib: (l.certificates ?? []).includes('DIIB'), hasTurquality: exports && yes(0.15),
+      ownIncentives: exports && yes(0.4), hasBroker: yes(0.8),
+    },
+  };
+}
+
+/**
+ * Demo cari hareketleri: geçmiş dönem ödemeleri için kesilmiş faturalar, ödenenler
+ * için tahsilat kayıtları ve birkaç müşteride devreden bakiye.
+ */
+export function seedFinance(customers: Customer[], payments: Payment[]): { invoices: Invoice[]; receipts: Receipt[] } {
+  const r = mulberry32(4242);
+  const pick = <T,>(arr: readonly T[]) => arr[Math.floor(r() * arr.length)];
+  const T = today();
+  const cust = new Map(customers.map((c) => [c.id, c]));
+  const ts = new Date().toISOString();
+  const invoices: Invoice[] = [];
+  const receipts: Receipt[] = [];
+  const seq: Record<string, number> = {};
+  const billable = payments.filter((p) => p.dueDate <= T && cust.has(p.customerId)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  for (const p of billable) {
+    const c = cust.get(p.customerId)!;
+    const y = p.dueDate.slice(0, 4);
+    seq[y] = (seq[y] ?? 0) + 1;
+    const invoiceNo = `MCN${y}${String(seq[y]).padStart(9, '0')}`;
+    p.invoiceNo = invoiceNo;
+    invoices.push({
+      id: `inv_${p.id}`, kind: 'invoice', customerId: c.id, buyerName: c.companyName, invoiceNo, invoiceDate: p.dueDate,
+      createdDate: p.dueDate, scenario: pick(['TICARIFATURA', 'TICARIFATURA', 'TEMELFATURA', 'EARSIVFATURA']), amount: p.amount, createdAt: ts,
+    });
+    if (p.status === 'paid') {
+      // Bankadan gelen ödemelerde firma adı çoğu zaman kısaltılmış yazılır
+      const short = c.companyName.split(' ').slice(0, r() < 0.4 ? 1 : 2).join(' ');
+      receipts.push({ id: `rc_${p.id}`, customerId: c.id, payerName: r() < 0.5 ? short : c.companyName, amount: p.amount, date: (p.paidAt ?? p.dueDate).slice(0, 10), account: pick(BANK_ACCOUNTS), createdAt: ts });
+    }
+  }
+  // Devreden bakiye: her 9 müşteriden biri, kısmen ödenmiş
+  customers.filter((_, i) => i % 9 === 2).forEach((c) => {
+    const amount = Math.round(5 + r() * 20) * 1000;
+    const first = [...invoices.filter((i) => i.customerId === c.id)].sort((a, b) => a.invoiceDate.localeCompare(b.invoiceDate))[0]?.invoiceDate ?? T;
+    invoices.push({ id: `inv_op_${c.id}`, kind: 'opening', customerId: c.id, buyerName: c.companyName, invoiceNo: '', invoiceDate: addDays(first, -1), amount, note: `${Number(first.slice(0, 4)) - 1} yılından devreden bakiye`, createdAt: ts });
+    if (r() < 0.6) receipts.push({ id: `rc_op_${c.id}`, customerId: c.id, payerName: c.companyName, amount: Math.round(amount / 2), date: addDays(first, 20) < T ? addDays(first, 20) : T, account: pick(BANK_ACCOUNTS), createdAt: ts });
+  });
+  return { invoices, receipts };
+}
+
+/** v7 → v8: mevcut veriyi korur; aday takip alanları ve demo cari hareketleri eklenir. */
+export function migrateV7(db: Database): Database {
+  const payments = db.payments.map((p) => ({ ...p }));
+  const fin = seedFinance(db.customers, payments);
+  return {
+    ...db, version: DB_VERSION, payments,
+    leads: db.leads.map((l, i) => ({ ...l, ...seedLeadExtras(l, i) })),
+    invoices: fin.invoices, receipts: fin.receipts,
+  };
 }
 
 /** Hizmet çeşitleri. Fiyatlar örnek (demo) değerlerdir; Hizmet Paketleri sayfasından veya içe aktarmayla güncellenir. */

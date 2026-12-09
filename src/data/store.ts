@@ -5,9 +5,9 @@
 // şekilde değiştirilebilir (bkz. src/data/supabase.ts ve README).
 // ---------------------------------------------------------------------------
 import { useRef, useSyncExternalStore } from 'react';
-import { DB_VERSION, createSeed } from './seed';
+import { DB_VERSION, createSeed, migrateV7 } from './seed';
 import type {
-  Activity, AuditEntry, Customer, Database, EmailLog, Lead, NotificationSettings, Payment, Permission, Role,
+  Activity, AuditEntry, Customer, Database, EmailLog, Invoice, Lead, NotificationSettings, Payment, Permission, Receipt, Role,
   ServicePackage, Task, User, CompanySettings,
 } from './types';
 import { addMonths, buildSchedule, today, uid } from '@/lib/utils';
@@ -23,13 +23,17 @@ function load(): Database {
     if (raw) {
       const db = JSON.parse(raw) as Database;
       if (db.version === DB_VERSION) return db;
-      // v7: hizmet kataloğu değişti; eski demo verisi yeni hizmetlerle yeniden üretilir.
+      // v8: aday takip alanları + fatura/tahsilat (cari) kayıtları; mevcut veri korunur.
+      if (db.version === 7) return migrateV7(db);
+      // v6 ve öncesi: hizmet kataloğu değişti; demo verisi yeniden üretilir.
     }
   } catch { /* yoksay */ }
   return createSeed();
 }
 
 let state: Database = load();
+// Sürüm geçişi yapıldıysa hemen kaydet (her açılışta yeniden taşınmasın)
+persist();
 const listeners = new Set<() => void>();
 
 function persist() {
@@ -194,6 +198,9 @@ export const actions = {
         ...db,
         customers: db.customers.filter((x) => x.id !== id),
         payments: db.payments.filter((p) => p.customerId !== id),
+        // Cari hareketler silinmez; alıcı adıyla eşleşmemiş cari olarak kalır
+        invoices: db.invoices.map((x) => (x.customerId === id ? { ...x, customerId: undefined } : x)),
+        receipts: db.receipts.map((x) => (x.customerId === id ? { ...x, customerId: undefined } : x)),
         activities: db.activities.filter((a) => !(a.entityType === 'customer' && a.entityId === id)),
         tasks: db.tasks.filter((t) => !(t.relatedType === 'customer' && t.relatedId === id)),
       }),
@@ -244,7 +251,7 @@ export const actions = {
     const T = today();
     const c = actions.saveCustomer({
       companyName: l.companyName, sector: l.sector, contactName: l.contactName, contactTitle: l.contactTitle,
-      email: l.email, phone: l.phone, city: l.city, taxNumber: '', taxOffice: '', startDate: T, status: 'active',
+      email: l.email, phone: l.phone, city: l.city, district: l.district, taxNumber: '', taxOffice: '', startDate: T, status: 'active',
       ownerId: l.ownerId, tags: l.tags, certificates: l.certificates ?? [], notes: l.notes,
       subscriptions: l.interests.map((i) => {
         const pkg = state.packages.find((p) => p.id === i.packageId);
@@ -309,11 +316,16 @@ export const actions = {
   },
 
   // ---- Ödemeler ----
-  markPaid(id: string, data: { method: Payment['method']; paidAt: string; invoiceNo?: string }) {
+  markPaid(id: string, data: { method: Payment['method']; paidAt: string; invoiceNo?: string }, receiptAccount?: string) {
     const p = state.payments.find((x) => x.id === id);
     const c = state.customers.find((x) => x.id === p?.customerId);
     set(pipe(
       (db) => ({ ...db, payments: db.payments.map((x) => (x.id === id ? { ...x, status: 'paid', ...data } : x)) }),
+      // İsteğe bağlı: tahsilatı cariye de işle
+      (db) => (receiptAccount === undefined || !p || !c ? db : {
+        ...db,
+        receipts: [{ id: uid('rc_'), customerId: c.id, payerName: c.companyName, amount: p.amount, date: data.paidAt.slice(0, 10), account: receiptAccount || undefined, note: `Ödeme planı · ${p.periodLabel}`, createdAt: now() }, ...db.receipts],
+      }),
       audit('payment', 'Ödeme', `${c?.companyName ?? ''} · ${p?.periodLabel ?? ''} tahsil edildi`),
     ));
   },
@@ -321,6 +333,69 @@ export const actions = {
     set(pipe(
       (db) => ({ ...db, payments: db.payments.map((x) => (x.id === id ? { ...x, status: 'pending', paidAt: undefined, method: undefined, invoiceNo: undefined } : x)) }),
       audit('payment', 'Ödeme', 'Tahsilat geri alındı'),
+    ));
+  },
+
+  // ---- Cari: faturalar & tahsilatlar ----
+  saveInvoice(input: Omit<Invoice, 'id' | 'createdAt'> & { id?: string }) {
+    const exists = input.id ? state.invoices.find((x) => x.id === input.id) : undefined;
+    const inv: Invoice = exists ? { ...exists, ...input, id: exists.id } : { ...input, id: uid('inv_'), createdAt: now() };
+    set(pipe(
+      (db) => ({ ...db, invoices: exists ? db.invoices.map((x) => (x.id === inv.id ? inv : x)) : [inv, ...db.invoices] }),
+      audit(exists ? 'update' : 'create', inv.kind === 'opening' ? 'Devir bakiyesi' : 'Fatura', `${inv.buyerName}${inv.invoiceNo ? ` · ${inv.invoiceNo}` : ''}`),
+    ));
+  },
+  deleteInvoice(id: string) {
+    const inv = state.invoices.find((x) => x.id === id);
+    set(pipe((db) => ({ ...db, invoices: db.invoices.filter((x) => x.id !== id) }), audit('delete', 'Fatura', `${inv?.buyerName ?? ''} ${inv?.invoiceNo ?? ''}`)));
+  },
+  saveReceipt(input: Omit<Receipt, 'id' | 'createdAt'> & { id?: string }) {
+    const exists = input.id ? state.receipts.find((x) => x.id === input.id) : undefined;
+    const rc: Receipt = exists ? { ...exists, ...input, id: exists.id } : { ...input, id: uid('rc_'), createdAt: now() };
+    set(pipe(
+      (db) => ({ ...db, receipts: exists ? db.receipts.map((x) => (x.id === rc.id ? rc : x)) : [rc, ...db.receipts] }),
+      audit(exists ? 'update' : 'payment', 'Tahsilat', `${rc.payerName} · ${rc.amount.toLocaleString('tr-TR')} ₺`),
+    ));
+  },
+  deleteReceipt(id: string) {
+    const rc = state.receipts.find((x) => x.id === id);
+    set(pipe((db) => ({ ...db, receipts: db.receipts.filter((x) => x.id !== id) }), audit('delete', 'Tahsilat', rc?.payerName ?? id)));
+  },
+  bulkAddInvoices(inputs: Omit<Invoice, 'id' | 'createdAt'>[], source: 'bulk' | 'import'): number {
+    if (inputs.length === 0) return 0;
+    const ts = now();
+    set(pipe(
+      (db) => ({ ...db, invoices: [...inputs.map((x) => ({ ...x, id: uid('inv_'), createdAt: ts })), ...db.invoices] }),
+      audit('import', 'Fatura', `${inputs.length} fatura ${source === 'import' ? 'içe aktarıldı' : 'toplu eklendi'}`),
+    ));
+    return inputs.length;
+  },
+  bulkAddReceipts(inputs: Omit<Receipt, 'id' | 'createdAt'>[], source: 'bulk' | 'import'): number {
+    if (inputs.length === 0) return 0;
+    const ts = now();
+    set(pipe(
+      (db) => ({ ...db, receipts: [...inputs.map((x) => ({ ...x, id: uid('rc_'), createdAt: ts })), ...db.receipts] }),
+      audit('import', 'Tahsilat', `${inputs.length} tahsilat ${source === 'import' ? 'içe aktarıldı' : 'toplu eklendi'}`),
+    ));
+    return inputs.length;
+  },
+  /**
+   * Eşleşmemiş bir cariyi müşteriye bağlar: hareketler müşteriye atanır, dosyalardaki
+   * farklı yazımlar müşterinin "diğer adları"na eklenir; sonraki içe aktarmalar otomatik eşleşir.
+   */
+  linkAccount(customerId: string, invoiceIds: string[], receiptIds: string[], names: string[]) {
+    const c = state.customers.find((x) => x.id === customerId);
+    if (!c) return;
+    const inv = new Set(invoiceIds); const rec = new Set(receiptIds);
+    const aliases = [...new Set([...(c.aliases ?? []), ...names.filter((n) => n.trim() && n.trim() !== c.companyName)])];
+    set(pipe(
+      (db) => ({
+        ...db,
+        customers: db.customers.map((x) => (x.id === customerId ? { ...x, aliases, updatedAt: now() } : x)),
+        invoices: db.invoices.map((x) => (inv.has(x.id) ? { ...x, customerId } : x)),
+        receipts: db.receipts.map((x) => (rec.has(x.id) ? { ...x, customerId } : x)),
+      }),
+      audit('update', 'Cari', `${names[0] ?? ''} → ${c.companyName} carisine bağlandı`),
     ));
   },
 

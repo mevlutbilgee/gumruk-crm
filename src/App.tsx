@@ -20,6 +20,8 @@ import UsersPage from './pages/Users';
 import SettingsPage from './pages/Settings';
 import BulkImport from './pages/BulkImport';
 import Certificates from './pages/Certificates';
+import Finance, { AccountDetail } from './pages/Finance';
+import { Invoices, Receipts } from './pages/FinanceLists';
 
 function Guard({ perm, children }: { perm: Permission; children: ReactNode }) {
   const { can } = usePermissions();
@@ -53,6 +55,14 @@ export default function App() {
         <Route path="leads/import" element={<Guard perm="leads.create"><BulkImport key="li" entity="leads" mode="import" /></Guard>} />
         <Route path="leads/:id" element={<Guard perm="leads.view"><LeadDetail /></Guard>} />
         <Route path="leads/:id/edit" element={<Guard perm="leads.edit"><LeadForm /></Guard>} />
+        <Route path="finance" element={<Guard perm="payments.view"><Finance /></Guard>} />
+        <Route path="finance/accounts/:key" element={<Guard perm="payments.view"><AccountDetail /></Guard>} />
+        <Route path="finance/invoices" element={<Guard perm="payments.view"><Invoices /></Guard>} />
+        <Route path="finance/invoices/import" element={<Guard perm="payments.edit"><BulkImport key="ii" entity="invoices" mode="import" /></Guard>} />
+        <Route path="finance/invoices/bulk" element={<Guard perm="payments.edit"><BulkImport key="ib" entity="invoices" mode="bulk" /></Guard>} />
+        <Route path="finance/receipts" element={<Guard perm="payments.view"><Receipts /></Guard>} />
+        <Route path="finance/receipts/import" element={<Guard perm="payments.edit"><BulkImport key="ri" entity="receipts" mode="import" /></Guard>} />
+        <Route path="finance/receipts/bulk" element={<Guard perm="payments.edit"><BulkImport key="rb" entity="receipts" mode="bulk" /></Guard>} />
         <Route path="payments" element={<Guard perm="payments.view"><Payments /></Guard>} />
         <Route path="packages/bulk" element={<Guard perm="packages.manage"><BulkImport key="pb" entity="packages" mode="bulk" /></Guard>} />
         <Route path="packages/import" element={<Guard perm="packages.manage"><BulkImport key="pi" entity="packages" mode="import" /></Guard>} />

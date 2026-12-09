@@ -791,3 +791,42 @@ a.cert-badge:hover { background: color-mix(in srgb, var(--cert) 20%, transparent
   .ms-filter__list { max-height: 45vh; }
   .ms-filter__opt { padding: 10px 8px; font-size: 15px; }
 }
+
+/* ---------------- Finans: cari bakiye, ekstre, tahsilat ---------------- */
+.link-btn { background: none; border: 0; padding: 0; color: var(--primary-text); font: inherit; cursor: pointer; text-align: left; }
+.link-btn:hover { text-decoration: underline; }
+.acct-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.acct-asof .input { height: 34px; width: auto; font-size: 13px; }
+.acct-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1px; background: var(--border); border-bottom: 1px solid var(--border); }
+.acct-summary > div { background: var(--surface); padding: 14px 16px; display: flex; flex-direction: column; gap: 3px; }
+.acct-summary b { font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
+.acct-summary .subtle { font-size: 12px; }
+.acct-summary__bal { background: var(--surface-2) !important; }
+.acct-names { padding: 10px 16px; font-size: 12.5px; border-bottom: 1px solid var(--border); }
+.table tfoot td { border-top: 2px solid var(--border); background: var(--surface-2); padding-top: 11px; padding-bottom: 11px; }
+.acct-banks { padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.acct-bank { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.acct-bank span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-bank:hover, .acct-bank.active { background: var(--primary-soft); }
+.pick-list { max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.pick-list__item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 13.5px; }
+.pick-list__item:last-child { border-bottom: 0; }
+.pick-list__item:hover { background: var(--surface-3); }
+.pick-list__item.selected { background: var(--primary-soft); }
+
+/* ---------------- Aday ön değerlendirme ---------------- */
+.qa-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }
+.qa-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px dashed var(--border); font-size: 13.5px; }
+.qa-item > span { min-width: 0; }
+.qa-list { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.qa-list > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+
+@media (max-width: 640px) {
+  .qa-grid { grid-template-columns: 1fr; }
+  .qa-item { flex-wrap: wrap; }
+  .acct-toolbar { flex-direction: column; align-items: stretch; }
+  .acct-toolbar > .row { justify-content: flex-start; }
+  .acct-asof { justify-content: space-between; }
+  .acct-summary { grid-template-columns: 1fr 1fr; }
+  .acct-summary b { font-size: 16px; }
+}

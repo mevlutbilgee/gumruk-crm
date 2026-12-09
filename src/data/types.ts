@@ -96,6 +96,8 @@ export interface Customer {
   /** Sahip olunan sertifika kodları (bkz. CERTIFICATES) */
   certificates: string[];
   notes?: string;
+  /** Fatura/tahsilat eşleştirmede kullanılan diğer adlar (örn. "İSBA") */
+  aliases?: string[];
   subscriptions: Subscription[];
   createdAt: string;
   updatedAt: string;
@@ -111,9 +113,24 @@ export interface LeadInterest {
   discountValue: number;
 }
 
+/** Ön değerlendirme soruları (Evet/Hayır) */
+export type LeadQuestionKey = 'capacityReport' | 'imports' | 'exports' | 'hasDiib' | 'hasTurquality' | 'ownIncentives' | 'hasBroker';
+
 export interface Lead {
   id: ID;
+  /** Excel'deki "Müşteri ID" */
+  leadCode?: string;
   companyName: string;
+  district?: string;
+  /** Durum: Takipte / Pasif … */
+  followStatus?: string;
+  /** Planlama: Aranacak / Ziyaret edilecek … */
+  planning?: string;
+  /** Referans kişi / kaynak (serbest metin) */
+  reference?: string;
+  lastContactDate?: string;
+  lastMeetingDate?: string;
+  profile?: Partial<Record<LeadQuestionKey, boolean>>;
   sector: string;
   contactName: string;
   contactTitle?: string;
@@ -151,6 +168,37 @@ export interface Payment {
   invoiceNo?: string;
 }
 
+/** Kesilen fatura veya açılış (devir) bakiyesi — cari borç kaydı. */
+export interface Invoice {
+  id: ID;
+  kind: 'invoice' | 'opening';
+  /** Eşleşen müşteri; yoksa cari alıcı adıyla tutulur */
+  customerId?: ID;
+  /** Alıcı Adı (dosyadaki haliyle) */
+  buyerName: string;
+  invoiceNo: string;
+  invoiceDate: string;
+  createdDate?: string;
+  scenario?: string;
+  amount: number;
+  note?: string;
+  createdAt: string;
+}
+
+/** Gelen ödeme (tahsilat) — cari alacak kaydı. */
+export interface Receipt {
+  id: ID;
+  customerId?: ID;
+  /** Firma (dosyadaki haliyle) */
+  payerName: string;
+  amount: number;
+  date: string;
+  /** Ödenen hesap (banka) */
+  account?: string;
+  note?: string;
+  createdAt: string;
+}
+
 export type ActivityType = 'call' | 'meeting' | 'email' | 'note' | 'system';
 
 export interface Activity {
@@ -182,7 +230,7 @@ export interface Task {
 export interface AuditEntry {
   id: ID;
   userId: ID;
-  action: 'create' | 'update' | 'delete' | 'login' | 'convert' | 'payment' | 'settings' | 'email';
+  action: 'create' | 'update' | 'delete' | 'login' | 'convert' | 'payment' | 'settings' | 'email' | 'import';
   entity: string;
   entityLabel: string;
   createdAt: string;
@@ -228,6 +276,8 @@ export interface Database {
   customers: Customer[];
   leads: Lead[];
   payments: Payment[];
+  invoices: Invoice[];
+  receipts: Receipt[];
   activities: Activity[];
   tasks: Task[];
   audit: AuditEntry[];

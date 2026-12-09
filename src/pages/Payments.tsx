@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { AlertTriangle, CalendarClock, CheckCircle2, Download, Search, Send, Wallet } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { CITIES } from '@/lib/constants';
@@ -60,7 +61,7 @@ export default function Payments() {
 
   return (
     <>
-      <PageHeader title="Ödemeler & Tahsilat" description="Abonelik periyotlarına göre otomatik oluşturulan ödeme planı."
+      <PageHeader title="Ödeme Planı" description={<>Abonelik periyotlarına göre beklenen ödemeler. Gerçekleşen fatura ve tahsilatlar <Link to="/finance">Cari Bakiye</Link>’de izlenir.</>}
         actions={<>
           {can('settings.manage') && <button className="btn btn-secondary" onClick={() => { actions.sendDigest('digest'); toast('Ödeme özeti e-postası oluşturuldu (demo).'); }}><Send size={16} /> Özeti şimdi gönder</button>}
           {can('export.data') && <button className="btn btn-secondary" onClick={exportCsv}><Download size={16} /> CSV</button>}

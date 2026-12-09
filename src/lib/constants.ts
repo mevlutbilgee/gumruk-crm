@@ -1,5 +1,5 @@
 import type {
-  ActivityType, BillingCycle, CustomerStatus, LeadSource, LeadStage, Permission, Role, TaskPriority,
+  LeadQuestionKey, ActivityType, BillingCycle, CustomerStatus, LeadSource, LeadStage, Permission, Role, TaskPriority,
 } from '@/data/types';
 
 /** Demo verisinin üretildiği şehirler (seed çıktısı sabit kalsın diye ayrı tutulur). */
@@ -147,3 +147,22 @@ export const PRIORITY: Record<TaskPriority, { label: string; tone: Tone }> = {
 };
 
 export const PAYMENT_METHODS = { transfer: 'Havale/EFT', card: 'Kredi Kartı', cash: 'Nakit', check: 'Çek' } as const;
+
+/** Aday takip durumu (Excel "Durum" sütunu). Listede olmayan değerler de kabul edilir. */
+export const LEAD_FOLLOW_STATUSES = ['Takipte', 'Pasif'];
+/** Aday planlama (Excel "Planlama" sütunu). Serbest metin de girilebilir. */
+export const LEAD_PLANNING = ['Aranacak', 'Ziyaret edilecek'];
+export const LEAD_QUESTIONS: { key: LeadQuestionKey; label: string; short: string }[] = [
+  { key: 'capacityReport', label: 'Kapasite raporu var mı?', short: 'Kapasite raporu' },
+  { key: 'imports', label: 'İthalat yapıyor mu?', short: 'İthalat' },
+  { key: 'exports', label: 'İhracat yapıyor mu?', short: 'İhracat' },
+  { key: 'hasDiib', label: 'DİİB belgesi var mı?', short: 'DİİB belgesi' },
+  { key: 'hasTurquality', label: 'Turquality var mı?', short: 'Turquality' },
+  { key: 'ownIncentives', label: 'İhracat teşviklerini kendileri mi yapıyor?', short: 'Teşvikleri kendisi yapıyor' },
+  { key: 'hasBroker', label: 'Gümrük müşavirleri var mı?', short: 'Gümrük müşaviri var' },
+];
+
+/** Tahsilatın yattığı hesaplar (Excel "Ödenen hesap"). Yeni hesaplar serbestçe eklenebilir. */
+export const BANK_ACCOUNTS = ['Kuveyt Türk', 'Halkbank'];
+/** e-Fatura senaryoları (Excel "Senaryo") */
+export const INVOICE_SCENARIOS = ['TEMELFATURA', 'TICARIFATURA', 'EARSIVFATURA', 'IHRACAT', 'KAMU'];

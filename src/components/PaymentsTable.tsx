@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, RotateCcw } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
-import { PAYMENT_METHODS } from '@/lib/constants';
+import { BANK_ACCOUNTS, PAYMENT_METHODS } from '@/lib/constants';
 import { fmtDate, fmtMoney, isOverdue, relativeDays, today } from '@/lib/utils';
 import type { Payment } from '@/data/types';
-import { Badge, EmptyState, Field, Modal, PackagePill, Pagination, useConfirm, usePagination, useToast } from './ui';
+import { Badge, EmptyState, Field, Modal, PackagePill, Pagination, Switch, useConfirm, usePagination, useToast } from './ui';
 
 export function paymentBadge(p: Payment) {
   if (p.status === 'paid') return <Badge tone="success" dot>Ödendi</Badge>;
@@ -24,7 +24,8 @@ export default function PaymentsTable({ rows, showCustomer = true, pageSize = 15
   const pkgMap = useMemo(() => new Map(packages.map((p) => [p.id, p])), [packages]);
   const pg = usePagination(rows, pageSize);
   const [paying, setPaying] = useState<Payment | null>(null);
-  const [form, setForm] = useState({ method: 'transfer' as NonNullable<Payment['method']>, paidAt: today(), invoiceNo: '' });
+  const blank = { method: 'transfer' as NonNullable<Payment['method']>, paidAt: today(), invoiceNo: '', toLedger: true, account: BANK_ACCOUNTS[0] };
+  const [form, setForm] = useState(blank);
 
   if (rows.length === 0) return <EmptyState title="Ödeme kaydı yok" text="Seçili kriterlere uygun ödeme bulunamadı." />;
 
@@ -68,7 +69,7 @@ export default function PaymentsTable({ rows, showCustomer = true, pageSize = 15
                   {can('payments.edit') && (
                     <td className="actions">
                       {p.status === 'pending' ? (
-                        <button className="btn btn-secondary btn-sm" onClick={() => { setPaying(p); setForm({ method: 'transfer', paidAt: today(), invoiceNo: '' }); }}>
+                        <button className="btn btn-secondary btn-sm" onClick={() => { setPaying(p); setForm(blank); }}>
                           <CheckCircle2 size={14} /> Tahsil et
                         </button>
                       ) : p.status === 'paid' ? (
@@ -94,8 +95,8 @@ export default function PaymentsTable({ rows, showCustomer = true, pageSize = 15
           <button className="btn btn-secondary" onClick={() => setPaying(null)}>Vazgeç</button>
           <button className="btn btn-success" onClick={() => {
             if (!paying) return;
-            actions.markPaid(paying.id, { method: form.method, paidAt: new Date(form.paidAt + 'T12:00:00').toISOString(), invoiceNo: form.invoiceNo || undefined });
-            toast('Tahsilat kaydedildi.'); setPaying(null);
+            actions.markPaid(paying.id, { method: form.method, paidAt: new Date(form.paidAt + 'T12:00:00').toISOString(), invoiceNo: form.invoiceNo || undefined }, form.toLedger ? form.account : undefined);
+            toast(form.toLedger ? 'Ödeme işlendi ve cariye tahsilat olarak eklendi.' : 'Ödeme işlendi.'); setPaying(null);
           }}><CheckCircle2 size={16} /> Ödendi olarak işaretle</button>
         </>}>
         <div className="stack" style={{ gap: 14 }}>
@@ -108,8 +109,15 @@ export default function PaymentsTable({ rows, showCustomer = true, pageSize = 15
             <input type="date" className="input" value={form.paidAt} onChange={(e) => setForm({ ...form, paidAt: e.target.value })} />
           </Field>
           <Field label="Fatura no" hint="İsteğe bağlı">
-            <input className="input" value={form.invoiceNo} onChange={(e) => setForm({ ...form, invoiceNo: e.target.value })} placeholder="GMR2026…" />
+            <input className="input" value={form.invoiceNo} onChange={(e) => setForm({ ...form, invoiceNo: e.target.value })} placeholder="MCN2026…" />
           </Field>
+          <label className="row gap-sm" style={{ fontSize: 13 }}><Switch checked={form.toLedger} onChange={(v) => setForm({ ...form, toLedger: v })} /> Cari hesaba tahsilat olarak da işle</label>
+          {form.toLedger && (
+            <Field label="Ödenen hesap">
+              <input className="input" list="pay-accounts" value={form.account} onChange={(e) => setForm({ ...form, account: e.target.value })} />
+              <datalist id="pay-accounts">{BANK_ACCOUNTS.map((a) => <option key={a} value={a} />)}</datalist>
+            </Field>
+          )}
         </div>
       </Modal>
     </>

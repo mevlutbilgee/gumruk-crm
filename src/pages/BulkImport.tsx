@@ -7,9 +7,10 @@ import {
 import { actions, useDb, usePermissions } from '@/data/store';
 import {
   type BulkContext, type Entity, ENTITY_LABEL, type ParsedFile, type RawRow, columnsFor, detectDelimiter,
-  downloadCsvTemplate, downloadXlsxTemplate, headerMapping, isBlankRow, matchHeader, norm, parseDelimited, parseFile, validateRows,
+  downloadCsvTemplate, downloadXlsxTemplate, headerMapping, isBlankRow, matchHeader, norm, parseDelimited, parseFile, receiptKey, validateRows,
 } from '@/lib/bulk';
-import { cx } from '@/lib/utils';
+import { accountOptions, buildCustomerIndex } from '@/lib/finance';
+import { cx, fmtMoney } from '@/lib/utils';
 import { PageHeader, Switch, useConfirm, useToast } from '@/components/ui';
 
 type Step = 'upload' | 'map' | 'review' | 'done';
@@ -31,16 +32,30 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
   const users = useDb((d) => d.users);
   const names = useDb((d) => (entity === 'customers' ? d.customers : entity === 'leads' ? d.leads : []).map((x) => x.companyName));
   const taxNumbers = useDb((d) => d.customers.map((c) => c.taxNumber));
+  const customers = useDb((d) => d.customers);
+  const leadCodes = useDb((d) => (entity === 'leads' ? d.leads.map((l) => l.leadCode ?? '') : []));
+  const invoices = useDb((d) => d.invoices);
+  const receipts = useDb((d) => d.receipts);
   const columns = columnsFor(entity);
   const label = ENTITY_LABEL[entity];
-  const base = `/${entity}`;
+  const base = label.base;
   const isPkg = entity === 'packages';
+  const isFinance = entity === 'invoices' || entity === 'receipts';
 
   const ctx: BulkContext = useMemo(() => ({
     packages, users, currentUserId: user?.id ?? '',
     existingNames: new Set(names.map(norm)),
     existingTaxNumbers: new Set(taxNumbers.filter(Boolean)),
-  }), [packages, users, user?.id, names, taxNumbers]);
+    existingLeadCodes: new Set(leadCodes.filter(Boolean).map(norm)),
+    ...(isFinance ? {
+      customerIndex: buildCustomerIndex(customers),
+      customerNames: customers.map((c) => c.companyName),
+      customerLabel: new Map(customers.map((c) => [c.id, c.companyName])),
+      existingInvoiceNos: new Set(invoices.map((i) => i.invoiceNo).filter(Boolean)),
+      existingReceiptKeys: new Set(receipts.map(receiptKey)),
+      accountOptions: accountOptions(receipts),
+    } : {}),
+  }), [packages, users, user?.id, names, taxNumbers, leadCodes, isFinance, customers, invoices, receipts]);
 
   const [step, setStep] = useState<Step>(mode === 'bulk' ? 'review' : 'upload');
   const [rows, setRows] = useState<RawRow[]>(() => (mode === 'bulk' ? blankRows(10) : []));
@@ -51,7 +66,7 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
   const [skipDup, setSkipDup] = useState(!isPkg);
   const [onlyProblems, setOnlyProblems] = useState(false);
   const [page, setPage] = useState(0);
-  const [done, setDone] = useState<{ added: number; skipped: number; updated?: number } | null>(null);
+  const [done, setDone] = useState<{ added: number; skipped: number; updated?: number; amount?: number } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
 
   const results = useMemo(() => validateRows(entity, rows, ctx), [entity, rows, ctx]);
@@ -59,8 +74,9 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
     const filled = results.filter(Boolean);
     const errors = filled.filter((r) => r!.hasError).length;
     const dups = filled.filter((r) => !r!.hasError && r!.duplicate).length;
-    const ready = filled.filter((r) => !r!.hasError && !(skipDup && r!.duplicate)).length;
-    return { total: filled.length, errors, dups, ready };
+    const okRows = filled.filter((r) => !r!.hasError && !(skipDup && r!.duplicate));
+    const amount = okRows.reduce((a, r) => a + (r!.invoice?.amount ?? r!.receipt?.amount ?? 0), 0);
+    return { total: filled.length, errors, dups, ready: okRows.length, amount };
   }, [results, skipDup]);
 
   const visible = useMemo(() => rows.map((_, i) => i).filter((i) => {
@@ -180,10 +196,11 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
       toast(`${r.added} paket eklendi${r.updated ? `, ${r.updated} paket güncellendi` : ''}.`);
       return;
     }
-    const added = entity === 'customers'
-      ? actions.bulkAddCustomers(ok.map((r) => r.customer!), mode)
-      : actions.bulkAddLeads(ok.map((r) => r.lead!), mode);
-    setDone({ added, skipped });
+    const added = entity === 'customers' ? actions.bulkAddCustomers(ok.map((r) => r.customer!), mode)
+      : entity === 'leads' ? actions.bulkAddLeads(ok.map((r) => r.lead!), mode)
+      : entity === 'invoices' ? actions.bulkAddInvoices(ok.map((r) => r.invoice!), mode)
+      : actions.bulkAddReceipts(ok.map((r) => r.receipt!), mode);
+    setDone({ added, skipped, amount: stats.amount });
     setStep('done');
     toast(`${added} ${label.singular} eklendi.`);
   };
@@ -241,11 +258,18 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
           <div className="card">
             <div className="card__head"><h3>Hatasız içe aktarma için</h3></div>
             <div className="card__body stack" style={{ gap: 10, fontSize: 13.5 }}>
-              {isPkg ? (
+              {isFinance ? (
+                <div>1. {entity === 'invoices'
+                  ? <>e-Fatura portalından aldığınız <b>Giden Faturalar</b> Excel’ini doğrudan yükleyebilir ya da şablonu kullanabilirsiniz. Sütunlar: Alıcı Adı, Fatura Numarası, Fatura Tarihi, Oluşturma Tarihi, Senaryo, Tutar.</>
+                  : <><b>Firma ödemeleri takibi</b> Excel’inizi doğrudan yükleyebilir ya da şablonu kullanabilirsiniz. Sütunlar: Firma, Miktar, Ödeme tarihi, Ödenen hesap. Dosyada birden çok sayfa varsa doğru sayfa otomatik seçilir.</>}</div>
+              ) : isPkg ? (
                 <div>1. <b>Şablonu indirin.</b> Fiyat sütunları ₺ biçimli, durum açılır listedir; mevcut paketleriniz ve fiyatları “Listeler” sayfasındadır.</div>
+              ) : entity === 'leads' ? (
+                <div>1. <b>Şablonu indirin.</b> Sütunlar “Potansiyel Müşteriler” Excel’inizle aynı sıradadır; Durum, Planlama, İl ve Evet/Hayır soruları açılır listedir.</div>
               ) : (
                 <div>1. <b>Şablonu indirin.</b> Excel şablonunda şehir, periyot, durum gibi alanlar açılır liste olarak gelir; paket ve sertifika kodları “Listeler” sayfasındadır.</div>
               )}
+              {isFinance && <div className="callout tone-info" style={{ padding: '8px 10px' }}>Firma adları kayıtlı müşterilerle otomatik eşleşir; kısaltmalar da tanınır (örn. “İSBA” → “İSBA Tarım… A.Ş.”). Eşleşmeyenler alıcı adıyla ayrı cari olarak tutulur, Cari Bakiye sayfasından müşteriye bağlanabilir.</div>}
               {isPkg && <div className="callout tone-info" style={{ padding: '8px 10px' }}>Sistemde kayıtlı bir <b>paket kodu</b> yazarsanız o paket güncellenir (boş hücreler mevcut değeri korur); yeni kod yeni paket oluşturur. Fiyat değişikliği mevcut müşterilerin kayıtlı fiyatlarını etkilemez.</div>}
               <div>2. İlk satırdaki <b>ÖRNEK</b> kaydı silin, başlıkları değiştirmeyin.</div>
               <div>3. Zorunlu sütunlar: {columns.filter((c) => c.required).map((c) => <span key={c.key} className="tag">{c.header}</span>)}</div>
@@ -301,6 +325,7 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
               <span className="bulk-stat"><b>{stats.total}</b> satır</span>
               <span className="bulk-stat tone-success"><CheckCircle2 size={14} /><b>{stats.ready}</b> {isPkg ? 'kaydedilecek' : 'eklenecek'}</span>
               {stats.errors > 0 && <span className="bulk-stat tone-danger"><AlertCircle size={14} /><b>{stats.errors}</b> hatalı</span>}
+              {isFinance && stats.ready > 0 && <span className="bulk-stat"><b>{fmtMoney(stats.amount, true)}</b> toplam</span>}
               {stats.dups > 0 && <span className="bulk-stat tone-warning"><AlertTriangle size={14} /><b>{stats.dups}</b> {isPkg ? (skipDup ? 'mevcut (atlanacak)' : 'güncellenecek') : 'mükerrer'}</span>}
             </div>
             <div className="row wrap gap-sm bulk-actions">
@@ -401,11 +426,13 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
             <h2>{done.added} {label.singular} eklendi{done.updated ? `, ${done.updated} güncellendi` : ''}</h2>
             <p className="muted">
               {entity === 'customers' ? 'Her müşteri için ödeme planı oluşturuldu. ' : ''}
+              {isFinance ? `Toplam ${fmtMoney(done.amount ?? 0, true)} cari hesaplara işlendi. ` : ''}
               {isPkg ? 'Yeni fiyatlar sonraki müşteri kayıtlarında kullanılır; mevcut müşterilerin fiyatları değişmez. ' : ''}
               {done.skipped > 0 ? `${done.skipped} satır (hatalı veya mükerrer) atlandı.` : 'Atlanan satır yok.'}
             </p>
             <div className="row wrap" style={{ justifyContent: 'center' }}>
-              <Link to={base} className="btn btn-primary">{label.plural} listesine git</Link>
+              {isFinance && <Link to="/finance" className="btn btn-primary">Cari bakiyeleri gör</Link>}
+              <Link to={base} className={cx('btn', isFinance ? 'btn-secondary' : 'btn-primary')}>{label.plural} listesine git</Link>
               <button className="btn btn-secondary" onClick={reset}>{mode === 'bulk' ? 'Yeni toplu ekleme' : 'Başka dosya içe aktar'}</button>
             </div>
           </div>

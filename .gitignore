@@ -7,3 +7,8 @@ dist
 *.log
 *.tsbuildinfo
 GIRIS-BILGILERI.local.md
+
+# Kök klasöre bırakılan iş Excel'leri (gerçek firma verisi içerebilir, repoya gönderilmez)
+/*.xlsx
+/*.xls
+/*.csv

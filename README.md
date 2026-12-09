@@ -53,12 +53,18 @@ Demo verisini sıfırlamak için: **Ayarlar → Veri → Sıfırla**.
 - Müşteri kartı: paketler, ödeme planı, aktivite zaman çizelgesi, görevler
 
 **Potansiyel müşteriler (hizmet almayan firmalar)**
-- Aynı bilgilerle kayıt + ilgilendiği paketler ve teklif indirimi
+- Alanlar firmanın "Potansiyel Müşteriler" Excel'iyle birebir: Müşteri ID, Firma Adı, İl, İlçe, **Durum** (Takipte /
+  Pasif), **Planlama** (Aranacak / Ziyaret edilecek…), Sektör, İlgili Kişi, Ünvan, Referans kişi/kaynak, İlgilenilen
+  Ürün/Hizmet Grubu, Son İletişim ve Son Görüşme tarihleri, Notlar, Telefon, E-posta
+- **Ön değerlendirme** (Evet/Hayır): kapasite raporu, ithalat, ihracat, DİİB belgesi, Turquality, teşvikleri kendisi
+  mi yapıyor, gümrük müşaviri var mı
+- Listede Durum / Planlama filtreleri ve sütunları; CSV dışa aktarma aynı Excel düzeninde (tekrar içe aktarılabilir)
+- İlgilendiği hizmetler ve teklif indirimi
 - Satış hunisi: Yeni → İletişim → Teklif → Müzakere → Kazanıldı / Kaybedildi
 - Sürükle-bırak **Kanban panosu** ve liste görünümü, kazanma olasılığı, ağırlıklı huni değeri
 - Tek tıkla **müşteriye dönüştürme** (paketler aboneliğe, geçmiş aktiviteler müşteri kartına taşınır)
 
-**Toplu ekleme & içe aktarma** (müşteriler, potansiyel müşteriler ve hizmet paketleri için ayrı ayrı)
+**Toplu ekleme & içe aktarma** (müşteriler, potansiyel müşteriler, hizmet paketleri, faturalar ve tahsilatlar için ayrı ayrı)
 - **Toplu Ekle:** tablo doğrudan açılır; Excel / Google Sheets'ten kopyalanan satırlar **akıllı yapıştırma** ile
   tabloya dökülür. Başlık satırı da kopyalanırsa sütunlar adlarına göre otomatik eşleşir, başlıksız yapıştırmada
   tıklanan hücreden itibaren sırayla doldurulur. "Panodan yapıştır" butonu ve Enter / ok tuşlarıyla gezinme
@@ -80,9 +86,26 @@ Demo verisini sıfırlamak için: **Ayarlar → Veri → Sıfırla**.
 - Sertifika kartına tıklanınca o sertifikaya sahip firmalar tablo halinde listelenir (müşteri / aday ayrımı,
   arama, sıralama, CSV)
 
-**Ödemeler & bildirimler**
-- Abonelik periyoduna göre **otomatik ödeme planı** (12 ay ileri)
-- Yaklaşan / gecikmiş / ödenen sekmeleri, tahsilat kaydı (yöntem, tarih, fatura no), geri alma
+**Finans: faturalar, tahsilatlar, cari bakiye**
+- **Faturalar:** e-Fatura portalının "Giden Faturalar" Excel'i (Alıcı Adı, Fatura Numarası, Fatura Tarihi, Oluşturma
+  Tarihi, Senaryo, Tutar) doğrudan içe aktarılır veya akıllı yapıştırma ile toplu eklenir. Kayıtlı fatura numaraları
+  mükerrer sayılır; numarasız satır **devir (açılış) bakiyesi** olarak işlenir; iade için eksi tutar
+- **Tahsilatlar:** "firma ödemeleri takibi" Excel'i (Firma, Miktar, Ödeme tarihi, Ödenen hesap). Dosyada birden çok
+  sayfa varsa doğru sayfa otomatik seçilir; banka adları tek biçime getirilir (Kuvettürk → Kuveyt Türk)
+- **Firma eşleştirme:** unvanlar A.Ş., Ltd. Şti., San. ve Tic. gibi ekler yok sayılarak karşılaştırılır; kısaltmalar
+  da tanınır ("İSBA" → "İSBA Tarım Ürünleri… A.Ş."). Eşleşmeyenler alıcı adıyla ayrı cari olur; "Müşteriye bağla" ile
+  bağlanınca dosyalardaki yazımlar müşterinin diğer adlarına eklenir, sonraki aktarımlar otomatik eşleşir
+- **Cari Bakiye:** alıcı bazında Fatura Toplamı, Ödeme Toplamı, Fark / Bakiye; **tarih itibariyle** hesap, borçlu /
+  alacaklı / eşleşmemiş filtreleri, Excel'e aktarma ("cari bakiye takibi" düzeni)
+- **Cari ekstre:** devir, fatura ve tahsilatlar tarih sırasıyla, yürüyen bakiye; Excel ekstre muhasebenin kullandığı
+  "… CARİSİ – tarih itibariyle" düzeninde (solda faturalar, sağda yapılan ödemeler, TOPLAM ve BAKİYE formülleri).
+  Müşteri kartında **Cari Hesap** sekmesi
+- Faturalar ve Tahsilatlar listeleri: arama, tarih aralığı, senaryo / hesap filtreleri, hesap bazında toplamlar
+
+**Ödeme planı & bildirimler**
+- Abonelik periyoduna göre **otomatik ödeme planı** (12 ay ileri) — beklenen ödemeler
+- Yaklaşan / gecikmiş / ödenen sekmeleri, tahsilat kaydı (yöntem, tarih, fatura no; istenirse cariye tahsilat olarak
+  da işlenir), geri alma
 - Admin'e **günlük, haftalık veya aylık** e-posta özeti: gönderim saati, kaç gün öncesi, geciken dahil mi, alıcı listesi
 - E-posta önizleme, test gönderimi, e-posta kayıtları; üst bardaki bildirim zili
 
@@ -113,6 +136,7 @@ src/
 supabase/migrations/0001_init.sql   Tablolar, enum'lar, RLS politikaları, ödeme planı trigger'ı
 supabase/migrations/0002_certificates.sql   Sertifika sütunları, GIN indeksleri, v_certificate_holders görünümü
 supabase/migrations/0003_services.sql       17 hizmet çeşidi; eski 5 paket pasife alınır
+supabase/migrations/0004_finance_leads.sql  Aday takip alanları, faturalar, tahsilatlar, müşteri diğer adları, bakiye görünümü
 workers/payment-reminder/           Cloudflare Worker (cron) — ödeme özet e-postası (Resend)
 ```
 

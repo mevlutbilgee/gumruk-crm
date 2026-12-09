@@ -4,13 +4,17 @@
 // Excel (ExcelJS) yalnızca ihtiyaç anında yüklenir; ana paketi büyütmez.
 // ---------------------------------------------------------------------------
 import type { Cell, CellValue, Workbook } from 'exceljs';
-import { CERTIFICATES, CITIES, CUSTOMER_STATUS, CYCLE_LABELS, LEAD_SOURCES, LEAD_STAGES, SECTORS } from './constants';
+import {
+  CERTIFICATES, CITIES, CUSTOMER_STATUS, CYCLE_LABELS, INVOICE_SCENARIOS, LEAD_FOLLOW_STATUSES, LEAD_PLANNING, LEAD_QUESTIONS,
+  LEAD_SOURCES, LEAD_STAGES, SECTORS,
+} from './constants';
 import { colorFor, listPriceFor, today, toISODate, uid } from './utils';
+import { type CustomerIndex, companyKey, matchCustomer, normalizeBankAccount, round2 } from './finance';
 import type {
-  BillingCycle, Customer, CustomerStatus, DiscountType, Lead, LeadSource, LeadStage, ServicePackage, User,
+  BillingCycle, Customer, CustomerStatus, DiscountType, Invoice, Lead, LeadQuestionKey, LeadSource, Receipt, ServicePackage, User,
 } from '@/data/types';
 
-export type Entity = 'customers' | 'leads' | 'packages';
+export type Entity = 'customers' | 'leads' | 'packages' | 'invoices' | 'receipts';
 export type RawRow = Record<string, string>;
 export type Issue = { level: 'error' | 'warning'; msg: string };
 
@@ -30,6 +34,10 @@ export interface ColumnDef {
   date?: boolean;
   /** Excel'de metin olarak saklanmalı (baştaki sıfırlar korunur) */
   text?: boolean;
+  /** Açılır liste yalnızca öneri; listede olmayan değer de yazılabilir */
+  freeText?: boolean;
+  /** Tutar sütunu (Excel'de #.##0,00 biçimi) */
+  money?: boolean;
 }
 
 export interface BulkContext {
@@ -38,7 +46,19 @@ export interface BulkContext {
   currentUserId: string;
   existingNames: Set<string>;
   existingTaxNumbers: Set<string>;
+  /** Fatura/tahsilat: müşteri eşleştirme dizini */
+  customerIndex?: CustomerIndex;
+  customerNames?: string[];
+  customerLabel?: Map<string, string>;
+  existingLeadCodes?: Set<string>;
+  existingInvoiceNos?: Set<string>;
+  existingReceiptKeys?: Set<string>;
+  accountOptions?: string[];
 }
+
+/** Tahsilat mükerrer kontrolü anahtarı: cari + tarih + tutar */
+export const receiptKey = (r: Pick<Receipt, 'customerId' | 'payerName' | 'date' | 'amount'>) =>
+  `${r.customerId ?? companyKey(r.payerName)}|${r.date}|${round2(r.amount)}`;
 
 // ---------------- Normalleştirme yardımcıları ----------------
 const TR_MAP: Record<string, string> = { ç: 'c', ğ: 'g', ı: 'i', i: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' };
@@ -108,8 +128,11 @@ const DISCOUNT_OPTS: { value: DiscountType; labels: string[] }[] = [
   { value: 'amount', labels: ['Tutar', '₺', 'TL', 'amount', 'TRY'] },
 ];
 const STATUS_OPTS = (Object.entries(CUSTOMER_STATUS) as [CustomerStatus, { label: string }][]).map(([value, v]) => ({ value, labels: [v.label, value] }));
+const YESNO_OPTS: { value: 'y' | 'n'; labels: string[] }[] = [
+  { value: 'y', labels: ['Evet', 'E', 'Var', 'Yes', 'Y', '1', 'true', 'Yapıyor', 'Mevcut', 'X', '✓'] },
+  { value: 'n', labels: ['Hayır', 'Hayir', 'H', 'Yok', 'No', 'N', '0', 'false', 'Yapmıyor'] },
+];
 const SOURCE_OPTS = (Object.entries(LEAD_SOURCES) as [LeadSource, string][]).map(([value, label]) => ({ value, labels: [label, value] }));
-const STAGE_OPTS = LEAD_STAGES.map((s) => ({ value: s.key, labels: [s.label, s.key] }));
 
 // ---------------- Sütun tanımları ----------------
 const common = {
@@ -119,7 +142,7 @@ const common = {
   email: { key: 'email', header: 'E-posta', aliases: ['Eposta', 'Mail', 'E-mail', 'Email'], hint: 'Geçerli bir e-posta adresi.', example: 'ahmet@anadolutekstil.com.tr', width: 200 },
   phone: { key: 'phone', header: 'Telefon', aliases: ['Tel', 'Telefon No', 'GSM', 'Cep'], hint: 'Serbest biçim.', example: '0212 555 10 20', width: 140, text: true },
   city: { key: 'city', header: 'Şehir', required: true, aliases: ['İl', 'Sehir', 'City'], hint: "Türkiye'nin 81 ilinden biri.", example: 'İstanbul', width: 120, options: () => CITIES },
-  sector: { key: 'sector', header: 'Sektör', aliases: ['Sektor', 'Faaliyet Alanı'], hint: 'Listeden seçin; farklı bir değer olduğu gibi kaydedilir.', example: 'Tekstil', width: 150, options: () => SECTORS },
+  sector: { key: 'sector', header: 'Sektör', aliases: ['Sektor', 'Faaliyet Alanı'], hint: 'Listeden seçin; farklı bir değer olduğu gibi kaydedilir.', example: 'Tekstil', width: 150, options: () => SECTORS, freeText: true },
   packages: { key: 'packages', header: 'Paket Kodları', aliases: ['Paketler', 'Paket', 'Hizmetler', 'İş Kalemleri', 'Hizmet Paketleri'], hint: 'Virgülle ayrılmış hizmet kodları veya adları. Örn. GMUS, DIIB', example: 'GMUS, DIIB', width: 130, multi: true, options: (c: BulkContext) => c.packages.filter((p) => p.active).map((p) => p.code) },
   cycle: { key: 'cycle', header: 'Periyot', aliases: ['Ödeme Periyodu', 'Aylık/Yıllık', 'Faturalama'], hint: 'Aylık veya Yıllık. Boşsa Aylık. Tüm paketlere uygulanır.', example: 'Aylık', width: 95, options: () => Object.values(CYCLE_LABELS) },
   discountType: { key: 'discountType', header: 'İndirim Tipi', aliases: ['İndirim Türü'], hint: 'Yüzde veya Tutar. Boşsa Yüzde.', example: 'Yüzde', width: 105, options: () => ['Yüzde', 'Tutar'] },
@@ -145,14 +168,26 @@ export const CUSTOMER_COLUMNS: ColumnDef[] = [
   common.certificates, common.owner, common.tags, common.notes,
 ];
 
+/** Potansiyel müşteri sütunları: firmanın kullandığı “Potansiyel Müşteriler” Excel düzeniyle birebir aynı sırada. */
 export const LEAD_COLUMNS: ColumnDef[] = [
-  common.companyName, common.contactName, common.contactTitle, common.email, common.phone, common.city, common.sector,
-  { key: 'source', header: 'Kaynak', aliases: ['Aday Kaynağı', 'Nereden'], hint: 'Boşsa Diğer.', example: 'Fuar', width: 110, options: () => Object.values(LEAD_SOURCES) },
-  { key: 'stage', header: 'Aşama', aliases: ['Satış Aşaması', 'Durum'], hint: 'Boşsa Yeni.', example: 'Yeni', width: 130, options: () => LEAD_STAGES.map((s) => s.label) },
-  { key: 'expectedCloseDate', header: 'Tahmini Kapanış', aliases: ['Kapanış Tarihi', 'Beklenen Kapanış'], hint: 'GG.AA.YYYY. İsteğe bağlı.', example: '30.06.2026', width: 125, date: true },
-  { ...common.packages, header: 'İlgilenilen Paketler', aliases: [...common.packages.aliases, 'Paket Kodları', 'İlgi Alanı'], hint: 'İsteğe bağlı. Virgülle ayrılmış paket kodları.' },
-  common.cycle, common.discountType, common.discountValue,
-  common.certificates, common.owner, common.tags, common.notes,
+  { key: 'leadCode', header: 'Müşteri ID', aliases: ['ID', 'Aday ID', 'Kayıt No', 'Müşteri No'], hint: 'İsteğe bağlı. Kendi numaranız; aynı ID tekrar yüklenirse mükerrer sayılır.', example: 'PM-0101', width: 105, text: true },
+  { ...common.companyName, aliases: ['Firma', 'Şirket', 'Şirket Adı', 'Firma Ünvanı', 'Company'] },
+  { key: 'city', header: 'İl', aliases: ['Şehir', 'Sehir', 'City'], hint: "81 ilden biri. Listede yoksa olduğu gibi kaydedilir.", example: 'İstanbul', width: 115, options: () => CITIES, freeText: true },
+  { key: 'district', header: 'İlçe', aliases: ['İlçe / Bölge', 'Bölge'], hint: 'İsteğe bağlı.', example: 'Tuzla', width: 115 },
+  { key: 'followStatus', header: 'Durum', aliases: ['Takip Durumu', 'Aday Durumu'], hint: 'Takipte veya Pasif. Boşsa Takipte. Farklı bir değer de yazılabilir.', example: 'Takipte', width: 100, options: () => LEAD_FOLLOW_STATUSES, freeText: true },
+  { key: 'planning', header: 'Planlama', aliases: ['Plan', 'Sonraki Adım', 'Aksiyon'], hint: 'Örn. Aranacak, Ziyaret edilecek. Serbest metin.', example: 'Ziyaret edilecek', width: 130, options: () => LEAD_PLANNING, freeText: true },
+  common.sector,
+  { ...common.contactName, required: false, header: 'İlgili Kişi', aliases: ['Yetkili', 'Yetkili Kişi', 'Yetkili Adı Soyadı', 'Ad Soyad', 'Contact'], hint: 'İletişim kurulan kişi.' },
+  { ...common.contactTitle, header: 'Ünvan', aliases: ['Unvan', 'Yetkili Ünvanı', 'Görev', 'Pozisyon'] },
+  { key: 'reference', header: 'Referans kişi/kaynak', aliases: ['Referans', 'Kaynak', 'Referans Kişi', 'Referans Kaynak', 'Aday Kaynağı'], hint: 'Kim yönlendirdi / nereden geldi. Örn. Fuar, Ahmet Bey.', example: 'İstanbul Ticaret Odası', width: 170 },
+  { ...common.packages, header: 'İlgilenilen Ürün/Hizmet Grubu', aliases: ['İlgilenilen Hizmetler', 'İlgilenilen Paketler', 'Hizmet Grubu', 'Ürün/Hizmet', 'Hizmetler', 'Paket Kodları', 'İlgi Alanı'], hint: 'Virgülle ayrılmış hizmet adları veya kodları. Örn. DİİB, Turquality. Tanınmayanlar nota eklenir.', example: 'DİİB, Turquality', width: 200 },
+  { key: 'lastContactDate', header: 'Son İletişim Tarihi', aliases: ['Son İletişim', 'İletişim Tarihi'], hint: 'GG.AA.YYYY', example: '02.12.2026', width: 125, date: true },
+  common.notes,
+  { key: 'lastMeetingDate', header: 'Son Görüşme Tarihi', aliases: ['Son Görüşme', 'Görüşme Tarihi'], hint: 'GG.AA.YYYY', example: '25.11.2026', width: 125, date: true },
+  common.phone, common.email,
+  ...LEAD_QUESTIONS.map((q) => ({
+    key: `q_${q.key}`, header: q.label, aliases: [q.label.replace(/\?$/, ''), q.short], hint: 'Evet veya Hayır. Boş bırakılabilir.', example: q.key === 'hasTurquality' ? 'Hayır' : 'Evet', width: 120, options: () => ['Evet', 'Hayır'],
+  })),
 ];
 
 export const PACKAGE_COLUMNS: ColumnDef[] = [
@@ -166,24 +201,85 @@ export const PACKAGE_COLUMNS: ColumnDef[] = [
   { key: 'active', header: 'Durum', aliases: ['Aktif', 'Aktif mi'], hint: 'Aktif veya Pasif. Boşsa Aktif.', example: 'Aktif', width: 90, options: () => ['Aktif', 'Pasif'] },
 ];
 
-export const columnsFor = (e: Entity) => (e === 'customers' ? CUSTOMER_COLUMNS : e === 'leads' ? LEAD_COLUMNS : PACKAGE_COLUMNS);
+/** Kesilen faturalar: e-Fatura portalı “Giden Faturalar” Excel çıktısıyla aynı sütunlar. */
+export const INVOICE_COLUMNS: ColumnDef[] = [
+  { key: 'buyerName', header: 'Alıcı Adı', required: true, aliases: ['Alıcı', 'Alıcı Unvanı', 'Müşteri', 'Firma', 'Firma Adı', 'Cari', 'Unvan'], hint: 'Faturadaki alıcı unvanı. Kayıtlı müşteriyle otomatik eşleşir; eşleşmezse cari bu adla açılır.', example: 'Anadolu Tekstil San. ve Tic. A.Ş.', width: 260, freeText: true, options: (c) => c.customerNames ?? [] },
+  { key: 'invoiceNo', header: 'Fatura Numarası', aliases: ['Fatura No', 'Belge No', 'Fatura Numarasi', 'ETTN No'], hint: 'Boş bırakılırsa satır devir (açılış) bakiyesi sayılır. Kayıtlı numaralar mükerrer sayılır.', example: 'MCN2026000000123', width: 160, text: true },
+  { key: 'invoiceDate', header: 'Fatura Tarihi', required: true, aliases: ['Tarih', 'Düzenleme Tarihi', 'Belge Tarihi'], hint: 'GG.AA.YYYY', example: '15.03.2026', width: 115, date: true },
+  { key: 'createdDate', header: 'Oluşturma Tarihi', aliases: ['Oluşturulma Tarihi', 'Gönderim Tarihi'], hint: 'İsteğe bağlı. GG.AA.YYYY', example: '15.03.2026', width: 125, date: true },
+  { key: 'scenario', header: 'Senaryo', aliases: ['Fatura Senaryosu', 'Profil', 'Fatura Tipi'], hint: 'Örn. TICARIFATURA, TEMELFATURA, EARSIVFATURA.', example: 'TICARIFATURA', width: 125, options: () => INVOICE_SCENARIOS, freeText: true },
+  { key: 'amount', header: 'Tutar', required: true, aliases: ['Tutar-TL', 'Tutar TL', 'Toplam', 'Ödenecek Tutar', 'Genel Toplam', 'Fatura Tutarı'], hint: '₺. Örn. 11000 veya 11.000,00. İade faturası için eksi yazın.', example: '11000', width: 115, money: true },
+];
+
+/** Gelen ödemeler: “firma ödemeleri takibi” Excel'iyle aynı sütunlar. */
+export const RECEIPT_COLUMNS: ColumnDef[] = [
+  { key: 'payerName', header: 'Firma', required: true, aliases: ['Firma Adı', 'Ödeyen', 'Gönderen', 'Müşteri', 'Alıcı Adı', 'Cari'], hint: 'Ödemeyi yapan firma. Kısaltma da olabilir (örn. İSBA); kayıtlı müşteri ve faturalarla eşleştirilir.', example: 'Anadolu Tekstil', width: 240, freeText: true, options: (c) => c.customerNames ?? [] },
+  { key: 'amount', header: 'Miktar', required: true, aliases: ['Tutar', 'Miktar-TL', 'Miktar TL', 'Ödeme Tutarı', 'Tutar-TL'], hint: '₺. Örn. 11000 veya 11.000,00', example: '11000', width: 115, money: true },
+  { key: 'date', header: 'Ödeme tarihi', required: true, aliases: ['Tarih', 'Ödeme Tarihi', 'Valör', 'İşlem Tarihi'], hint: 'GG.AA.YYYY', example: '20.03.2026', width: 115, date: true },
+  { key: 'account', header: 'Ödenen hesap', aliases: ['Hesap', 'Banka', 'Ödenen Hesap', 'Yatırılan Hesap'], hint: 'Paranın geldiği hesap. Örn. Kuveyt Türk, Halkbank.', example: 'Kuveyt Türk', width: 130, options: (c) => c.accountOptions ?? [], freeText: true },
+];
+
+const COLUMNS: Record<Entity, ColumnDef[]> = {
+  customers: CUSTOMER_COLUMNS, leads: LEAD_COLUMNS, packages: PACKAGE_COLUMNS, invoices: INVOICE_COLUMNS, receipts: RECEIPT_COLUMNS,
+};
+export const columnsFor = (e: Entity) => COLUMNS[e];
 /** Satırı tanımlayan (mükerrer ve örnek satır kontrolünde kullanılan) sütun */
-export const keyColumn = (e: Entity) => (e === 'packages' ? 'code' : 'companyName');
-export const ENTITY_LABEL: Record<Entity, { plural: string; singular: string; sheet: string; file: string }> = {
-  customers: { plural: 'Müşteriler', singular: 'müşteri', sheet: 'Müşteriler', file: 'musteri' },
-  leads: { plural: 'Potansiyel Müşteriler', singular: 'potansiyel müşteri', sheet: 'Potansiyel Müşteriler', file: 'potansiyel-musteri' },
-  packages: { plural: 'Hizmet Paketleri', singular: 'paket', sheet: 'Hizmet Paketleri', file: 'hizmet-paketi' },
+export const keyColumn = (e: Entity) => ({ packages: 'code', invoices: 'invoiceNo', receipts: 'payerName' } as Partial<Record<Entity, string>>)[e] ?? 'companyName';
+/** Örnek ("ÖRNEK - …") değerin yazıldığı sütun */
+const exampleKey = (e: Entity) => ({ packages: 'name', invoices: 'buyerName', receipts: 'payerName' } as Partial<Record<Entity, string>>)[e] ?? 'companyName';
+/** Bu sütunların hepsi boşsa satır boş sayılır (Excel'deki yardımcı/öneri hücreleri yok sayılır) */
+const mainKeys: Partial<Record<Entity, string[]>> = { invoices: ['buyerName', 'invoiceNo', 'amount'], receipts: ['payerName', 'amount', 'date'], leads: ['leadCode', 'companyName'] };
+export const ENTITY_LABEL: Record<Entity, { plural: string; singular: string; sheet: string; file: string; base: string }> = {
+  customers: { plural: 'Müşteriler', singular: 'müşteri', sheet: 'Müşteriler', file: 'musteri', base: '/customers' },
+  leads: { plural: 'Potansiyel Müşteriler', singular: 'potansiyel müşteri', sheet: 'Potansiyel Müşteriler', file: 'potansiyel-musteri', base: '/leads' },
+  packages: { plural: 'Hizmet Paketleri', singular: 'paket', sheet: 'Hizmet Paketleri', file: 'hizmet-paketi', base: '/packages' },
+  invoices: { plural: 'Faturalar', singular: 'fatura', sheet: 'kesilen faturalar', file: 'kesilen-faturalar', base: '/finance/invoices' },
+  receipts: { plural: 'Tahsilatlar', singular: 'tahsilat', sheet: 'firma ödemeleri takibi', file: 'firma-odemeleri', base: '/finance/receipts' },
 };
 
-/** Dosya/pano başlığını sütun anahtarına eşler. Zorunluluk yıldızı ve parantezler yok sayılır. */
+/** Dosya/pano başlığını sütun anahtarına eşler. Önce sütun adı, sonra alternatif adlar denenir. */
 export function matchHeader(header: string, columns: ColumnDef[]): string | null {
   const n = norm(header.replace(/\*|\(.*?\)/g, ''));
   if (!n) return null;
-  for (const c of columns) if ([c.header, c.key, ...(c.aliases ?? [])].some((h) => norm(h) === n)) return c.key;
+  for (const c of columns) if (norm(c.header) === n || norm(c.key) === n) return c.key;
+  for (const c of columns) if ((c.aliases ?? []).some((h) => norm(h) === n)) return c.key;
   return null;
 }
 
 export const isBlankRow = (r: RawRow) => Object.values(r).every((v) => !v || !v.trim());
+const isBlankFor = (e: Entity, r: RawRow) => {
+  if (isBlankRow(r)) return true;
+  const keys = mainKeys[e];
+  if (keys && keys.every((k) => !(r[k] ?? '').trim())) return true;
+  // Excel'deki toplam satırları
+  const first = norm(r[exampleKey(e)] ?? '');
+  return first === 'toplam' || first === 'geneltoplam';
+};
+
+/**
+ * Hizmetleri kod veya adla bulur. "Gümrük Danışmanlığı / Davası" gibi eğik çizgili
+ * adlar bölünmez; bulunamazsa / ve + ile ayrılmış parçalar ayrı ayrı denenir.
+ */
+function matchPackages(raw: string, packages: ServicePackage[]) {
+  const find = (t: string) => {
+    const n = norm(t);
+    if (!n) return undefined;
+    const exact = packages.find((x) => norm(x.code) === n || norm(x.name) === n);
+    if (exact || n.length < 3) return exact;
+    const pre = packages.filter((x) => norm(x.name).startsWith(n));
+    return pre.length === 1 ? pre[0] : undefined;
+  };
+  const found: ServicePackage[] = []; const unknown: string[] = [];
+  const add = (p: ServicePackage) => { if (!found.includes(p)) found.push(p); };
+  for (const t of raw.split(/[,;|\n]+/).map((x) => x.trim()).filter(Boolean)) {
+    const p = find(t);
+    if (p) { add(p); continue; }
+    const parts = t.split(/[/+]+/).map((x) => x.trim()).filter(Boolean);
+    const hits = parts.map(find);
+    if (parts.length > 1 && hits.every(Boolean)) hits.forEach((h) => add(h!)); else unknown.push(t);
+  }
+  return { found, unknown };
+}
 
 // ---------------- Satır doğrulama ----------------
 export interface RowResult {
@@ -193,11 +289,13 @@ export interface RowResult {
   /** id doluysa mevcut paket güncellenir */
   pkg?: Omit<ServicePackage, 'id' | 'createdAt'> & { id?: string };
   lead?: Omit<Lead, 'id' | 'createdAt' | 'updatedAt'>;
+  invoice?: Omit<Invoice, 'id' | 'createdAt'>;
+  receipt?: Omit<Receipt, 'id' | 'createdAt'>;
   duplicate: boolean;
   hasError: boolean;
 }
 
-function commonFields(r: RawRow, ctx: BulkContext, issues: Record<string, Issue>, packagesRequired: boolean) {
+function commonFields(r: RawRow, ctx: BulkContext, issues: Record<string, Issue>, packagesRequired: boolean, lenient = false) {
   const v = (k: string) => (r[k] ?? '').trim();
   const err = (k: string, msg: string) => { issues[k] = { level: 'error', msg }; };
   const warn = (k: string, msg: string) => { if (!issues[k]) issues[k] = { level: 'warning', msg }; };
@@ -206,13 +304,17 @@ function commonFields(r: RawRow, ctx: BulkContext, issues: Record<string, Issue>
   if (!companyName) err('companyName', 'Firma adı zorunludur.');
   else if (/^örnek\b/i.test(companyName)) err('companyName', 'Şablondaki örnek satır. Silin veya kendi verinizle değiştirin.');
   const contactName = v('contactName');
-  if (!contactName) err('contactName', 'Yetkili adı zorunludur.');
+  if (!contactName && !lenient) err('contactName', 'Yetkili adı zorunludur.');
   const email = v('email');
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) err('email', 'Geçersiz e-posta adresi.');
 
   let city = '';
-  if (!v('city')) err('city', 'Şehir zorunludur.');
-  else { city = CITY_INDEX.get(norm(v('city'))) ?? ''; if (!city) err('city', `“${v('city')}” tanınmadı. 81 ilden birini yazın.`); }
+  if (!v('city')) { if (!lenient) err('city', 'Şehir zorunludur.'); }
+  else {
+    city = CITY_INDEX.get(norm(v('city'))) ?? '';
+    if (!city && lenient) { city = v('city'); warn('city', `“${city}” il listesinde yok; olduğu gibi kaydedilecek.`); }
+    else if (!city) err('city', `“${v('city')}” tanınmadı. 81 ilden birini yazın.`);
+  }
 
   let sector = '';
   if (v('sector')) {
@@ -222,16 +324,14 @@ function commonFields(r: RawRow, ctx: BulkContext, issues: Record<string, Issue>
 
   // Paketler
   const pkgs: ServicePackage[] = [];
-  const pkgTokens = splitList(v('packages'));
-  if (pkgTokens.length === 0 && packagesRequired) err('packages', 'En az bir hizmet kodu girin (örn. GMUS).');
-  const bad: string[] = [];
-  for (const t of pkgTokens) {
-    const p = ctx.packages.find((x) => norm(x.code) === norm(t) || norm(x.name) === norm(t));
-    if (!p) bad.push(t);
-    else if (!p.active) err('packages', `${p.code} paketi pasif.`);
-    else if (!pkgs.includes(p)) pkgs.push(p);
+  const pm = matchPackages(v('packages'), ctx.packages);
+  if (!v('packages') && packagesRequired) err('packages', 'En az bir hizmet kodu girin (örn. GMUS).');
+  for (const p of pm.found) {
+    if (!p.active) err('packages', `${p.code} paketi pasif.`);
+    else pkgs.push(p);
   }
-  if (bad.length) err('packages', `Tanımsız paket: ${bad.join(', ')}. Geçerli kodlar: ${ctx.packages.filter((p) => p.active).map((p) => p.code).join(', ')}`);
+  const bad = pm.unknown;
+  if (bad.length && packagesRequired) err('packages', `Tanımsız paket: ${bad.join(', ')}. Geçerli kodlar: ${ctx.packages.filter((p) => p.active).map((p) => p.code).join(', ')}`);
 
   let billingCycle: BillingCycle = 'monthly';
   if (v('cycle')) { const c = matchOption(v('cycle'), CYCLE_OPTS); if (c) billingCycle = c; else err('cycle', 'Aylık veya Yıllık yazın.'); }
@@ -268,7 +368,7 @@ function commonFields(r: RawRow, ctx: BulkContext, issues: Record<string, Issue>
   if (duplicate) warn('companyName', 'Bu firma sistemde zaten kayıtlı.');
 
   return {
-    companyName, contactName, email, city, sector, pkgs, billingCycle, discountType, discountValue, certificates, ownerId, duplicate,
+    companyName, contactName, email, city, sector, pkgs, unknownPkgs: bad, billingCycle, discountType, discountValue, certificates, ownerId, duplicate,
     contactTitle: v('contactTitle') || undefined, phone: v('phone'),
     tags: splitList(v('tags')), notes: v('notes') || undefined,
   };
@@ -336,9 +436,11 @@ function validatePackageRow(r: RawRow, ctx: BulkContext): RowResult {
 
 export function validateRow(entity: Entity, r: RawRow, ctx: BulkContext): RowResult {
   if (entity === 'packages') return validatePackageRow(r, ctx);
+  if (entity === 'invoices') return validateInvoiceRow(r, ctx);
+  if (entity === 'receipts') return validateReceiptRow(r, ctx);
   const issues: Record<string, Issue> = {};
   const v = (k: string) => (r[k] ?? '').trim();
-  const f = commonFields(r, ctx, issues, entity === 'customers');
+  const f = commonFields(r, ctx, issues, entity === 'customers', entity === 'leads');
   let duplicate = f.duplicate;
 
   if (entity === 'customers') {
@@ -366,38 +468,164 @@ export function validateRow(entity: Entity, r: RawRow, ctx: BulkContext): RowRes
     };
   }
 
-  let source: LeadSource = 'other';
-  if (v('source')) { const s = matchOption(v('source'), SOURCE_OPTS); if (s) source = s; else issues.source = { level: 'error', msg: `Geçerli değerler: ${Object.values(LEAD_SOURCES).join(', ')}` }; }
-  let stage: LeadStage = 'new';
-  if (v('stage')) { const s = matchOption(v('stage'), STAGE_OPTS); if (s) stage = s; else issues.stage = { level: 'error', msg: `Geçerli değerler: ${LEAD_STAGES.map((x) => x.label).join(', ')}` }; }
-  let expectedCloseDate: string | undefined;
-  if (v('expectedCloseDate')) { const d = parseFlexibleDate(v('expectedCloseDate')); if (d) expectedCloseDate = d; else issues.expectedCloseDate = { level: 'error', msg: 'Tarih GG.AA.YYYY biçiminde olmalı.' }; }
+  return validateLeadRow(r, ctx, issues, f, duplicate);
+}
+
+const FOLLOW_INDEX = new Map(LEAD_FOLLOW_STATUSES.map((x) => [norm(x), x]));
+const PLAN_INDEX = new Map(LEAD_PLANNING.map((x) => [norm(x), x]));
+
+function validateLeadRow(r: RawRow, ctx: BulkContext, issues: Record<string, Issue>, f: ReturnType<typeof commonFields>, dup: boolean): RowResult {
+  const v = (k: string) => (r[k] ?? '').trim();
+  const err = (k: string, msg: string) => { issues[k] = { level: 'error', msg }; };
+  const warn = (k: string, msg: string) => { if (!issues[k]) issues[k] = { level: 'warning', msg }; };
+  let duplicate = dup;
+
+  const leadCode = v('leadCode') || undefined;
+  if (leadCode && ctx.existingLeadCodes?.has(norm(leadCode))) { warn('leadCode', 'Bu Müşteri ID sistemde kayıtlı.'); duplicate = true; }
+
+  const followStatus = v('followStatus') ? FOLLOW_INDEX.get(norm(v('followStatus'))) ?? v('followStatus') : 'Takipte';
+  if (v('followStatus') && !FOLLOW_INDEX.has(norm(v('followStatus')))) warn('followStatus', `Listede olmayan durum; “${followStatus}” olarak kaydedilecek.`);
+  const planning = v('planning') ? PLAN_INDEX.get(norm(v('planning'))) ?? v('planning').charAt(0).toLocaleUpperCase('tr-TR') + v('planning').slice(1) : undefined;
+
+  const reference = v('reference') || undefined;
+  const source: LeadSource = reference ? matchOption(reference, SOURCE_OPTS) ?? 'referral' : 'other';
+
+  const date = (k: string) => {
+    if (!v(k)) return undefined;
+    const d = parseFlexibleDate(v(k));
+    if (!d) err(k, 'Tarih GG.AA.YYYY biçiminde olmalı.');
+    return d ?? undefined;
+  };
+  const lastContactDate = date('lastContactDate');
+  const lastMeetingDate = date('lastMeetingDate');
+
+  const profile: Partial<Record<LeadQuestionKey, boolean>> = {};
+  for (const q of LEAD_QUESTIONS) {
+    const raw = v(`q_${q.key}`);
+    if (!raw) continue;
+    const a = matchOption(raw, YESNO_OPTS);
+    if (a) profile[q.key] = a === 'y'; else err(`q_${q.key}`, 'Evet veya Hayır yazın.');
+  }
+
+  let notes = f.notes;
+  if (f.unknownPkgs.length) {
+    warn('packages', `Tanınmayan hizmet: ${f.unknownPkgs.join(', ')}. Notlara eklenecek.`);
+    notes = [notes, `İlgilendiği (tanımsız): ${f.unknownPkgs.join(', ')}`].filter(Boolean).join('\n');
+  }
+  const certificates = [...f.certificates];
+  if (profile.hasDiib && !certificates.includes('DIIB')) certificates.push('DIIB');
+
   const hasError = Object.values(issues).some((i) => i.level === 'error');
   return {
     issues, duplicate, hasError,
     lead: hasError ? undefined : {
-      companyName: f.companyName, contactName: f.contactName, contactTitle: f.contactTitle, email: f.email, phone: f.phone,
-      city: f.city, sector: f.sector, source, stage, probability: LEAD_STAGES.find((s) => s.key === stage)!.probability,
-      expectedCloseDate, ownerId: f.ownerId, tags: f.tags, certificates: f.certificates, notes: f.notes,
+      leadCode, companyName: f.companyName, contactName: f.contactName, contactTitle: f.contactTitle, email: f.email, phone: f.phone,
+      city: f.city, district: v('district') || undefined, sector: f.sector, followStatus, planning, reference, source,
+      stage: 'new', probability: LEAD_STAGES[0].probability, lastContactDate, lastMeetingDate, profile,
+      ownerId: f.ownerId, tags: f.tags, certificates, notes,
       interests: f.pkgs.map((p) => ({ packageId: p.id, billingCycle: f.billingCycle, discountType: f.discountType, discountValue: f.discountValue })),
     },
   };
+}
+
+function matchParty(name: string, ctx: BulkContext, key: string, warn: (k: string, m: string) => void, custName: (id: string) => string) {
+  const m = ctx.customerIndex ? matchCustomer(name, ctx.customerIndex) : { how: 'none' as const };
+  if (m.how === 'none') warn(key, 'Kayıtlı müşteriyle eşleşmedi; cari bu adla açılacak (sonradan müşteriye bağlayabilirsiniz).');
+  else if (m.how === 'prefix') warn(key, `“${custName(m.id!)}” müşterisiyle eşleştirildi.`);
+  return m.id;
+}
+
+function moneyField(v: string, k: string, err: (k: string, m: string) => void, required = true) {
+  if (!v) { if (required) err(k, 'Tutar zorunludur.'); return null; }
+  const n = parseFlexibleNumber(v);
+  if (n === null) { err(k, 'Geçerli bir tutar girin (örn. 11.000,00).'); return null; }
+  return round2(n);
+}
+
+function validateInvoiceRow(r: RawRow, ctx: BulkContext): RowResult {
+  const issues: Record<string, Issue> = {};
+  const v = (k: string) => (r[k] ?? '').trim();
+  const err = (k: string, msg: string) => { issues[k] = { level: 'error', msg }; };
+  const warn = (k: string, msg: string) => { if (!issues[k]) issues[k] = { level: 'warning', msg }; };
+  const custName = (id: string) => ctx.customerLabel?.get(id) ?? '';
+
+  const buyerName = v('buyerName').replace(/\s+/g, ' ');
+  let customerId: string | undefined;
+  if (!buyerName) err('buyerName', 'Alıcı adı zorunludur.');
+  else if (/^örnek\b/i.test(buyerName)) err('buyerName', 'Şablondaki örnek satır. Silin veya kendi verinizle değiştirin.');
+  else customerId = matchParty(buyerName, ctx, 'buyerName', warn, custName);
+
+  const invoiceNo = v('invoiceNo').replace(/\s+/g, '').toUpperCase();
+  const kind: Invoice['kind'] = invoiceNo ? 'invoice' : 'opening';
+  let duplicate = false;
+  if (!invoiceNo) warn('invoiceNo', 'Fatura numarası boş: devir (açılış) bakiyesi olarak kaydedilecek.');
+  else if (ctx.existingInvoiceNos?.has(invoiceNo)) { warn('invoiceNo', 'Bu fatura numarası sistemde kayıtlı.'); duplicate = true; }
+
+  let invoiceDate = '';
+  if (!v('invoiceDate')) err('invoiceDate', 'Fatura tarihi zorunludur.');
+  else { const d = parseFlexibleDate(v('invoiceDate')); if (d) invoiceDate = d; else err('invoiceDate', 'Tarih GG.AA.YYYY biçiminde olmalı.'); }
+  let createdDate: string | undefined;
+  if (v('createdDate')) { const d = parseFlexibleDate(v('createdDate')); if (d) createdDate = d; else err('createdDate', 'Tarih GG.AA.YYYY biçiminde olmalı.'); }
+
+  const amount = moneyField(v('amount'), 'amount', err);
+  if (amount === 0) err('amount', 'Tutar sıfır olamaz.');
+  else if (amount !== null && amount < 0) warn('amount', 'Eksi tutar (iade) cari bakiyeden düşülecek.');
+
+  const hasError = Object.values(issues).some((i) => i.level === 'error');
+  return {
+    issues, duplicate, hasError,
+    invoice: hasError ? undefined : {
+      kind, customerId, buyerName, invoiceNo, invoiceDate, createdDate, scenario: v('scenario').toUpperCase().replace(/[İ]/g, 'I') || undefined, amount: amount!,
+      note: kind === 'opening' ? 'Devreden bakiye' : undefined,
+    },
+  };
+}
+
+function validateReceiptRow(r: RawRow, ctx: BulkContext): RowResult {
+  const issues: Record<string, Issue> = {};
+  const v = (k: string) => (r[k] ?? '').trim();
+  const err = (k: string, msg: string) => { issues[k] = { level: 'error', msg }; };
+  const warn = (k: string, msg: string) => { if (!issues[k]) issues[k] = { level: 'warning', msg }; };
+  const custName = (id: string) => ctx.customerLabel?.get(id) ?? '';
+
+  const payerName = v('payerName').replace(/\s+/g, ' ');
+  let customerId: string | undefined;
+  if (!payerName) err('payerName', 'Firma adı zorunludur.');
+  else if (/^örnek\b/i.test(payerName)) err('payerName', 'Şablondaki örnek satır. Silin veya kendi verinizle değiştirin.');
+  else customerId = matchParty(payerName, ctx, 'payerName', warn, custName);
+
+  const amount = moneyField(v('amount'), 'amount', err);
+  if (amount !== null && amount <= 0) err('amount', 'Tutar sıfırdan büyük olmalı.');
+  let date = '';
+  if (!v('date')) err('date', 'Ödeme tarihi zorunludur.');
+  else { const d = parseFlexibleDate(v('date')); if (d) date = d; else err('date', 'Tarih GG.AA.YYYY biçiminde olmalı.'); }
+  if (date && date > today()) warn('date', 'İleri tarihli ödeme.');
+  const account = normalizeBankAccount(v('account'), ctx.accountOptions ?? []) || undefined;
+
+  let duplicate = false;
+  if (payerName && amount && date && ctx.existingReceiptKeys?.has(receiptKey({ customerId, payerName, date, amount }))) {
+    warn('amount', 'Aynı firma, tarih ve tutarla bir tahsilat zaten kayıtlı.');
+    duplicate = true;
+  }
+  const hasError = Object.values(issues).some((i) => i.level === 'error');
+  return { issues, duplicate, hasError, receipt: hasError ? undefined : { customerId, payerName, amount: amount!, date, account } };
 }
 
 /** Tüm satırları doğrular; dosya içi mükerrer firma adlarını da işaretler. */
 export function validateRows(entity: Entity, rows: RawRow[], ctx: BulkContext): (RowResult | null)[] {
   const seen = new Map<string, number>();
   return rows.map((r, i) => {
-    if (isBlankRow(r)) return null;
+    if (isBlankFor(entity, r)) return null;
     const res = validateRow(entity, r, ctx);
+    if (entity === 'receipts') return res; // aynı gün aynı tutarda iki ödeme olabilir
     const kc = keyColumn(entity);
     const key = norm(r[kc] ?? '');
     if (key) {
       if (seen.has(key)) {
-        if (entity === 'packages') {
-          // Aynı kod iki kez: hangisinin geçerli olacağı belirsiz, hata say
-          res.issues.code = { level: 'error', msg: `Aynı paket kodu ${seen.get(key)! + 1}. satırda da var.` };
-          res.hasError = true; res.pkg = undefined;
+        if (entity === 'packages' || entity === 'invoices') {
+          // Aynı kod/numara iki kez: hangisinin geçerli olacağı belirsiz, hata say
+          res.issues[kc] = { level: 'error', msg: `Aynı ${entity === 'packages' ? 'paket kodu' : 'fatura numarası'} ${seen.get(key)! + 1}. satırda da var.` };
+          res.hasError = true; res.pkg = undefined; res.invoice = undefined;
         } else {
           if (!res.issues[kc]) res.issues[kc] = { level: 'warning', msg: `Aynı firma ${seen.get(key)! + 1}. satırda da var.` };
           res.duplicate = true;
@@ -476,15 +704,24 @@ export async function parseFile(file: File, entity: Entity): Promise<ParsedFile>
     await wb.xlsx.load(await file.arrayBuffer());
     const skip = new Set(['listeler', 'aciklama']);
     const sheets = wb.worksheets.filter((w) => !skip.has(norm(w.name)));
-    const ws = sheets.find((w) => norm(w.name) === norm(ENTITY_LABEL[entity].sheet)) ?? sheets[0];
-    if (!ws) throw new Error('Dosyada okunabilir sayfa bulunamadı.');
-    const matrix: string[][] = [];
-    ws.eachRow({ includeEmpty: false }, (row) => {
-      const cells: string[] = [];
-      for (let c = 1; c <= ws.columnCount; c++) cells.push(cellToString(row.getCell(c).value));
-      matrix.push(cells);
+    if (sheets.length === 0) throw new Error('Dosyada okunabilir sayfa bulunamadı.');
+    const read = (ws: (typeof sheets)[number]) => {
+      const matrix: string[][] = [];
+      ws.eachRow({ includeEmpty: false }, (row) => {
+        const cells: string[] = [];
+        for (let c = 1; c <= ws.columnCount; c++) cells.push(cellToString(row.getCell(c).value));
+        matrix.push(cells);
+      });
+      return matrix;
+    };
+    // Birden çok sayfa varsa (örn. faturalar + ödemeler aynı dosyada) başlıkları en iyi eşleşen sayfa seçilir
+    const scored = sheets.map((ws) => {
+      const m = read(ws);
+      const score = Math.max(0, ...m.slice(0, 10).map((r) => r.filter((c) => matchHeader(c, columns)).length));
+      return { ws, m, score: score + (norm(ws.name) === norm(ENTITY_LABEL[entity].sheet) ? 0.5 : 0) };
     });
-    return toParsed(matrix, columns, ws.name);
+    const best = scored.reduce((a, b) => (b.score > a.score ? b : a));
+    return toParsed(best.m, columns, best.ws.name);
   }
   if (name.endsWith('.csv') || name.endsWith('.txt') || name.endsWith('.tsv')) {
     const buf = await file.arrayBuffer();
@@ -521,9 +758,9 @@ const save = (blob: Blob, filename: string) => {
 };
 
 const exampleRow = (entity: Entity, ctx: BulkContext) => columnsFor(entity).map((c) => {
-  if (c.key === 'companyName' || (entity === 'packages' && c.key === 'name')) return `ÖRNEK - ${c.example}`;
+  if (c.key === exampleKey(entity)) return `ÖRNEK - ${c.example}`;
   if (c.key === 'owner') return ctx.users.find((u) => u.id === ctx.currentUserId)?.email ?? c.example;
-  if (c.key === 'packages') return ctx.packages.filter((p) => p.active).slice(0, entity === 'customers' ? 2 : 1).map((p) => p.code).join(', ');
+  if (c.key === 'packages' && entity === 'customers') return ctx.packages.filter((p) => p.active).slice(0, 2).map((p) => p.code).join(', ');
   return c.example;
 });
 
@@ -573,13 +810,18 @@ export async function downloadXlsxTemplate(entity: Entity, ctx: BulkContext) {
     const idx = addList(c.header, values);
     refs[c.key] = `Listeler!$${colLetter(idx)}$2:$${colLetter(idx)}$${values.length + 1}`;
   }
+  const finance = entity === 'invoices' || entity === 'receipts';
   const listPkgs = entity === 'packages' ? ctx.packages : ctx.packages.filter((p) => p.active);
   const pkgPrefix = entity === 'packages' ? 'Mevcut ' : '';
-  addList(`${pkgPrefix}Paket Kodu`, listPkgs.map((p) => p.code));
-  addList(`${pkgPrefix}Paket Adı`, listPkgs.map((p) => p.name));
-  addList('Aylık Fiyat (₺)', listPkgs.map((p) => String(p.monthlyPrice)));
-  addList('Yıllık Fiyat (₺)', listPkgs.map((p) => String(p.yearlyPrice)));
-  if (entity !== 'packages') {
+  if (!finance) {
+    addList(`${pkgPrefix}Hizmet Kodu`, listPkgs.map((p) => p.code));
+    addList(`${pkgPrefix}Hizmet Adı`, listPkgs.map((p) => p.name));
+  }
+  if (entity === 'packages' || entity === 'customers') {
+    addList('Aylık Fiyat (₺)', listPkgs.map((p) => String(p.monthlyPrice)));
+    addList('Yıllık Fiyat (₺)', listPkgs.map((p) => String(p.yearlyPrice)));
+  }
+  if (entity === 'customers') {
     addList('Sertifika Kodu', CERTIFICATES.map((c) => c.code));
     addList('Sertifika Adı', CERTIFICATES.map((c) => c.name));
   }
@@ -597,7 +839,7 @@ export async function downloadXlsxTemplate(entity: Entity, ctx: BulkContext) {
   cols.forEach((c, i) => {
     const L = colLetter(i + 1);
     if (c.text) ws.getColumn(i + 1).numFmt = '@';
-    if (entity === 'packages' && /Price$/.test(c.key)) ws.getColumn(i + 1).numFmt = '#,##0.00 "₺"';
+    if (c.money || (entity === 'packages' && /Price$/.test(c.key))) ws.getColumn(i + 1).numFmt = '#,##0.00';
     if (c.key === 'features' || c.key === 'description') ws.getColumn(i + 1).alignment = { wrapText: true, vertical: 'top' };
     if (c.date) ws.getColumn(i + 1).numFmt = 'dd.mm.yyyy';
     if (!refs[c.key] && !c.date) return;
@@ -606,7 +848,7 @@ export async function downloadXlsxTemplate(entity: Entity, ctx: BulkContext) {
       if (refs[c.key]) {
         cell.dataValidation = {
           type: 'list', allowBlank: true, formulae: [refs[c.key]],
-          showErrorMessage: c.key !== 'sector', errorStyle: 'stop',
+          showErrorMessage: !c.freeText, errorStyle: 'stop',
           errorTitle: c.header, error: 'Lütfen listeden bir değer seçin.',
           showInputMessage: true, promptTitle: c.header, prompt: c.hint.slice(0, 250),
         };
@@ -625,9 +867,14 @@ export async function downloadXlsxTemplate(entity: Entity, ctx: BulkContext) {
   info.getRow(1).font = { bold: true };
   cols.forEach((c) => info.addRow([c.header, c.required ? 'Evet' : '', c.hint, c.example]));
   info.addRow([]);
-  info.addRow(['Not', '', entity === 'packages'
-    ? 'İlk satırdaki “ÖRNEK” kaydını silin. Başlık satırını değiştirmeyin. Sistemde kayıtlı bir paket kodu yazarsanız o paket güncellenir (boş hücreler mevcut değeri korur); yeni kod yeni paket oluşturur. Mevcut paketler “Listeler” sayfasındadır. Fiyat değişiklikleri mevcut müşterilerin kayıtlı fiyatlarını değiştirmez.'
-    : `İlk satırdaki “ÖRNEK” kaydını silin. Başlık satırını değiştirmeyin. Paket ve sertifika kodları için “Listeler” sayfasına bakın. Bugünün tarihi: ${fmtTrDate(toISODate(new Date()))}`]);
+  const notes: Record<Entity, string> = {
+    packages: 'İlk satırdaki “ÖRNEK” kaydını silin. Başlık satırını değiştirmeyin. Sistemde kayıtlı bir paket kodu yazarsanız o paket güncellenir (boş hücreler mevcut değeri korur); yeni kod yeni paket oluşturur. Mevcut paketler “Listeler” sayfasındadır. Fiyat değişiklikleri mevcut müşterilerin kayıtlı fiyatlarını değiştirmez.',
+    customers: `İlk satırdaki “ÖRNEK” kaydını silin. Başlık satırını değiştirmeyin. Hizmet ve sertifika kodları için “Listeler” sayfasına bakın. Bugünün tarihi: ${fmtTrDate(toISODate(new Date()))}`,
+    leads: 'İlk satırdaki “ÖRNEK” kaydını silin. Başlık satırını değiştirmeyin. Hizmetleri adıyla veya koduyla, virgülle ayırarak yazın (Listeler sayfası). Evet/Hayır sorularını boş bırakabilirsiniz.',
+    invoices: 'İlk satırdaki “ÖRNEK” kaydını silin. e-Fatura portalının “Giden Faturalar” Excel çıktısını da doğrudan yükleyebilirsiniz. Alıcı adı kayıtlı müşteriyle otomatik eşleşir. Fatura numarası boş satır devir (açılış) bakiyesi olarak işlenir; sistemde kayıtlı fatura numaraları mükerrer sayılır.',
+    receipts: 'İlk satırdaki “ÖRNEK” kaydını silin. Firma adı kısaltma olabilir (örn. İSBA); kayıtlı müşteri ve faturalarla eşleştirilir. Aynı firma, tarih ve tutarda kayıtlı tahsilat mükerrer sayılır.',
+  };
+  info.addRow(['Not', '', notes[entity]]);
 
   const buf = await wb.xlsx.writeBuffer();
   save(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${label.file}-sablonu.xlsx`);
