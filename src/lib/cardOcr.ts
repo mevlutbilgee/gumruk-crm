@@ -1,4 +1,5 @@
 import { CITIES } from './constants';
+import { TR_FIRST_NAMES } from './trNames';
 
 // Kartvizit okuma: görüntüden yazı tanıma (Tesseract, tarayıcıda çalışır; Türkçe+İngilizce),
 // kartta QR kod varsa onu da çözer, ve sonuçtan ad, ünvan, firma, telefon, e-posta, web, adres çıkarır.
@@ -74,6 +75,8 @@ function cleanLines(lines: OcrLine[]): string[] {
       if (!alnumCount(t)) return false;                              // sadece işaret
       if (/[@]|\d{3}|\.(com|net|org|tr)\b/i.test(t)) return w.confidence >= 30; // e-posta / telefon / web: kurallarla ayrıca düzeltilir
       if (alnumCount(t) <= 2) return w.confidence >= 80;             // kısa parçalar çoğunlukla gürültü
+      // Kalın/büyük punto isimler düşük puan alabilir: 4+ harfli, yalnız harften oluşan kelimeye tolerans
+      if (/^[\p{L}]{4,}[.,]?$/u.test(t)) return w.confidence >= 35;
       return w.confidence >= 55;
     }).map((w) => w.text.trim());
     const s = kept.join(' ').replace(/\s{2,}/g, ' ').trim();
@@ -259,11 +262,24 @@ function cleanWords(l: string): string[] {
   return w;
 }
 
+const NAME_DICT = TR_FIRST_NAMES.map((n) => ({ n, a: ascii(n) }));
+const NAME_SET = new Set(NAME_DICT.map((x) => x.a));
+/** Bozuk okunmuş ilk adı sözlükten düzeltir; emin değilse null döner. */
+function dictName(word: string, min = 0.75): string | null {
+  const a = ascii(word);
+  if (a.length < 3) return null;
+  const exact = NAME_DICT.find((x) => x.a === a);
+  if (exact) return exact.n;
+  const hit = NAME_DICT.map((x) => ({ n: x.n, s: similar(a, x.a) })).sort((p, q) => q.s - p.s)[0];
+  return hit && hit.s >= min ? hit.n : null;
+}
+
 /** E-postanın kullanıcı adı, kartın üstündeki ada çok benziyorsa OCR hatasıdır: "abdulioh@…" → "abdullah@…" */
 function fixEmailLocal(email: string, fullName: string): string {
-  if (!email || !fullName) return email;
+  if (!email) return email;
   const [local, domain] = email.split('@');
   const names = fullName.split(/\s+/).map(ascii).filter((x) => x.length >= 2);
+  if (!names.length) return email;
   const parts = local.split(/([._-])/);
   const fixed = parts.map((p) => {
     if (p.length < 3 || /[._-]/.test(p)) return p;
@@ -387,8 +403,8 @@ export function parseCardText(text: string, raw = text): ParsedCard {
   const emailLocal = out.email ? out.email.split('@')[0] : (`${text}\n${raw}`.match(/\b([a-z0-9._-]{4,})[g@©q][a-z0-9-]{3,}\.(com|net|org)/i)?.[1] ?? '');
   const localParts = emailLocal.toLowerCase().split(/[._-]+/).filter((x) => x.length >= 3);
   let best = { score: -1, words: [] as string[], i: -1 };
-  lines.forEach((l, i) => {
-    if (used.has(i) || /@|\d{3}|\.com/i.test(l)) return;
+  const consider = (l: string, i: number, fromRaw: boolean) => {
+    if ((i >= 0 && used.has(i)) || /@|\d{3}|\.com/i.test(l)) return;
     const w = cleanWords(l);
     while (w.length > 2 && w[0].length <= 2) w.shift();
     while (w.length > 2 && w[w.length - 1].length <= 2) w.pop();
@@ -396,20 +412,42 @@ export function parseCardText(text: string, raw = text): ParsedCard {
     const j = w.join(' ');
     if (COMPANY_WORDS.test(fold(j)) || STRONG_CO.test(fold(j)) || isTitle(j) || hasCity(j) || ADDRESS_WORDS.test(fold(j))) return;
     let score = 1;
-    if (ti >= 0 && i === ti - 1) score += 3;
+    if (!fromRaw && ti >= 0 && i === ti - 1) score += 3;
     // E-postadaki ad kelimelerden biriyle eşleşiyorsa isim o kelimeden başlar ("ANS Abdullah BAŞAR" → "Abdullah BAŞAR")
-    const k = w.findIndex((x) => localParts.some((lp) => similar(ascii(x), lp) >= 0.6));
-    if (k >= 0) { score += 4; if (k > 0 && w.length - k >= 2) w.splice(0, k); }
-    else if (w.length >= 3 && w[0].length <= 3 && w[0] === w[0].toLocaleUpperCase('tr-TR') && w[1] !== w[1].toLocaleUpperCase('tr-TR')) w.shift();
+    let k = w.findIndex((x) => localParts.some((lp) => similar(ascii(x), lp) >= 0.6));
+    if (k >= 0) score += 4;
+    // Yaygın bir ilk adla başlıyorsa (sözlük) güçlü işaret
+    const dk = w.findIndex((x) => NAME_SET.has(ascii(x)) || dictName(x, 0.8));
+    if (dk >= 0) { score += 3; if (k < 0) k = dk; }
+    if (k > 0 && w.length - k >= 2) w.splice(0, k);
+    else if (k < 0 && w.length >= 3 && w[0].length <= 3 && w[0] === w[0].toLocaleUpperCase('tr-TR') && w[1] !== w[1].toLocaleUpperCase('tr-TR')) w.shift();
     if (w.every((x) => /^[A-ZÇĞİÖŞÜ]/.test(x))) score += 1;
+    // Ham metinden gelen aday yalnızca güçlü işaret varsa kabul edilir (gürültüden isim uydurmasın)
+    if (fromRaw && score < 4) return;
+    // Kanıtsız, tamamı büyük harfli satır ("VOLAN SELMER") çoğunlukla dokudan gelen gürültüdür
+    if (!fromRaw && score < 4 && !w.some((x) => /^[A-ZÇĞİÖŞÜ][a-zçğıöşü]{2,}$/.test(x))) return;
     if (score > best.score) best = { score, words: w, i };
-  });
-  if (best.i >= 0) {
+  };
+  lines.forEach((l, i) => consider(l, i, false));
+  // Ham metindeki adaylar da yarışır (e-posta/sözlük kanıtı daha güçlüyse temiz metindeki zayıf adayı geçer)
+  if (raw !== text) raw.split('\n').forEach((l) => consider(l.replace(/[|_•·«»“”"]+/g, ' ').replace(/\s{2,}/g, ' ').trim(), -2, true));
+  if (best.i !== -1) {
+    // Bozuk okunmuş ilk ad sözlükten düzeltilir ("Abdulioh" → "Abdullah")
+    // Yalnızca e-postadaki ad sözlükteki ada okunan kelimeden daha çok benziyorsa (iki bağımsız kanıt)
+    const d0 = NAME_SET.has(ascii(best.words[0])) ? null : dictName(best.words[0]);
+    // ya da isim zaten düşük güvenli ham metinden geldiyse
+    if (d0 && (best.i === -2 || localParts.some((lp) => similar(lp, ascii(d0)) > similar(lp, ascii(best.words[0]))))) best.words[0] = d0;
     // "Abdullah BAŞAR" → "Abdullah Başar"
     // İsimlerde Türkçe büyük/küçük harf kuralı kullanılır ("YILMAZ" → "Yılmaz")
     const trCase = (x: string) => x.toLocaleLowerCase('tr-TR').replace(/^./, (c) => c.toLocaleUpperCase('tr-TR'));
     out.fullName = best.words.map((w) => (w === w.toLocaleUpperCase('tr-TR') || w === w.toLocaleLowerCase('tr-TR') ? trCase(w) : w)).join(' ');
-    used.add(best.i);
+    if (best.i >= 0) used.add(best.i);
+  }
+
+  // İsim satırı hiç okunamadıysa e-postadaki addan öneri yap ("abdulioh@…" → "Abdullah"); kullanıcı kontrol eder
+  if (!out.fullName && localParts.length) {
+    const d = dictName(localParts[0]);
+    if (d) out.fullName = d + (localParts[1] && localParts[1].length >= 3 ? ` ${titleCase(localParts[1])}` : '');
   }
 
   // E-posta okunamadıysa: "@" yerine harf okunmuş olabilir — ad soyadla eşleştirerek onar

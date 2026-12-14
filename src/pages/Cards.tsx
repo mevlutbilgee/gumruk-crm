@@ -67,7 +67,7 @@ function ScanModal({ open, onClose, card }: { open: boolean; onClose: () => void
     try {
       setOcr({ p: 0, label: 'Başlıyor…' });
       const scan = await recognizeCard(images, (p, label) => setOcr({ p, label }));
-      setRaw([scan.qr.length ? `QR: ${scan.qr.join('\n')}` : '', scan.text].filter(Boolean).join('\n\n'));
+      setRaw([scan.qr.length ? `QR: ${scan.qr.join('\n')}` : '', scan.text, scan.raw ? `— Ham çıktı —\n${scan.raw.trim()}` : ''].filter(Boolean).join('\n\n'));
       // Yeni okuma önceki sonucun yerini alır (önceki denemeden kalan hatalı değerler taşınmasın)
       setF({ ...EMPTY, ...parseCardScan(scan) });
       toast(scan.qr.length ? 'Kartvizit ve QR kod okundu; bilgileri kontrol edin.' : 'Kartvizit okundu; bilgileri kontrol edin.');
