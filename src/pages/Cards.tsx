@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Camera, IdCard, ImagePlus, Pencil, ScanText, Search, Trash2, UserCheck, UserPlus } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
 import type { BusinessCard, EntityRef } from '@/data/types';
-import { parseCardText, recognizeCard, type ParsedCard } from '@/lib/cardOcr';
+import { parseCardScan, recognizeCard, type ParsedCard } from '@/lib/cardOcr';
 import { getBlob } from '@/lib/fileStore';
 import { uploadFiles } from '@/lib/files';
 import { splitName } from '@/data/seedModules';
@@ -66,11 +66,11 @@ function ScanModal({ open, onClose, card }: { open: boolean; onClose: () => void
     if (!images.length) { toast('Önce kartvizitin fotoğrafını ekleyin.', 'error'); return; }
     try {
       setOcr({ p: 0, label: 'Başlıyor…' });
-      const text = await recognizeCard(images, (p, label) => setOcr({ p, label }));
-      setRaw(text);
-      const parsed = parseCardText(text);
-      setF((x) => Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, v || x[k as keyof ParsedCard]])) as unknown as ParsedCard);
-      toast('Kartvizit okundu; bilgileri kontrol edin.');
+      const scan = await recognizeCard(images, (p, label) => setOcr({ p, label }));
+      setRaw([scan.qr.length ? `QR: ${scan.qr.join('\n')}` : '', scan.text].filter(Boolean).join('\n\n'));
+      // Yeni okuma önceki sonucun yerini alır (önceki denemeden kalan hatalı değerler taşınmasın)
+      setF({ ...EMPTY, ...parseCardScan(scan) });
+      toast(scan.qr.length ? 'Kartvizit ve QR kod okundu; bilgileri kontrol edin.' : 'Kartvizit okundu; bilgileri kontrol edin.');
     } catch {
       toast('Yazı okunamadı (internet bağlantısı gerekebilir). Bilgileri elle girebilirsiniz.', 'error');
     } finally { setOcr(null); }
@@ -129,6 +129,7 @@ function ScanModal({ open, onClose, card }: { open: boolean; onClose: () => void
             </div>
           )}
           {images.length > 0 && <button className="btn btn-secondary" onClick={() => void read()} disabled={!!ocr}><ScanText size={16} /> {ocr ? 'Okunuyor…' : 'Yazıyı oku'}</button>}
+          {!images.length && !card && <div className="subtle">İpucu: Kartı kadrajı dolduracak şekilde, düz ve iyi ışıkta çekin. Kartta QR kod varsa bilgiler oradan da okunur.</div>}
           {ocr && <div className="ocr-progress"><div className="progress"><span style={{ width: `${Math.round(ocr.p * 100)}%` }} /></div><div className="subtle">{ocr.label}</div></div>}
         </div>
         <div className="form-grid">
@@ -147,7 +148,7 @@ function ScanModal({ open, onClose, card }: { open: boolean; onClose: () => void
             {!link.ref && f.company.trim() && <label className="check span-2"><input type="checkbox" checked={asLead} onChange={(e) => setAsLead(e.target.checked)} /> “{f.company.trim()}” firmasını potansiyel müşteri olarak da ekle</label>}
           </>}
           <Field label="Not" className="span-2" hint="Örn. hangi fuarda / toplantıda alındı"><input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
-          {raw && <details className="span-2"><summary className="subtle">Okunan ham metin</summary><pre className="ocr-raw">{raw}</pre></details>}
+          {raw && <details className="span-2"><summary className="subtle">Okunan metin</summary><pre className="ocr-raw">{raw}</pre></details>}
         </div>
       </div>
     </Modal>
