@@ -251,11 +251,67 @@ export function parseQr(data: string): Partial<ParsedCard> {
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v)) as Partial<ParsedCard>;
 }
 
+/** Satırı kelimelere ayırır, harf içermeyen parçaları atar; büyük harfli satırdaki küçük harfli gürültüyü ("pelle") ayıklar. */
+function cleanWords(l: string): string[] {
+  let w = l.split(/\s+/).map((x) => x.replace(/^[^\p{L}\d]+|[^\p{L}\d.]+$/gu, '')).filter((x) => /\p{L}/u.test(x));
+  const caps = w.filter((x) => x.replace(/[^\p{L}]/gu, '').length >= 2 && x === x.toLocaleUpperCase('tr-TR')).length;
+  if (w.length >= 2 && caps >= Math.ceil(w.length / 2)) w = w.filter((x) => x !== x.toLocaleLowerCase('tr-TR'));
+  return w;
+}
+
+/** E-postanın kullanıcı adı, kartın üstündeki ada çok benziyorsa OCR hatasıdır: "abdulioh@…" → "abdullah@…" */
+function fixEmailLocal(email: string, fullName: string): string {
+  if (!email || !fullName) return email;
+  const [local, domain] = email.split('@');
+  const names = fullName.split(/\s+/).map(ascii).filter((x) => x.length >= 2);
+  const parts = local.split(/([._-])/);
+  const fixed = parts.map((p) => {
+    if (p.length < 3 || /[._-]/.test(p)) return p;
+    const hit = names.map((n) => ({ n, s: similar(p, n) })).sort((a, b) => b.s - a.s)[0];
+    return hit && hit.s >= 0.6 && hit.s < 1 ? hit.n : p;
+  }).join('');
+  return `${fixed}@${domain}`;
+}
+
+const SECTOR_TR: Record<string, string> = { musavirlik: 'Müşavirlik', gumruk: 'Gümrük', lojistik: 'Lojistik', tekstil: 'Tekstil', kimya: 'Kimya', insaat: 'İnşaat', gida: 'Gıda', makine: 'Makine', makina: 'Makina', enerji: 'Enerji', danismanlik: 'Danışmanlık', hukuk: 'Hukuk', teknoloji: 'Teknoloji', yapi: 'Yapı', otomotiv: 'Otomotiv', mobilya: 'Mobilya', ambalaj: 'Ambalaj', medikal: 'Medikal', tarim: 'Tarım' };
+const GENERIC_CO = new Set(['mali', 'musavirlik', 'serbest', 'muhasebe', 'gumruk', 'lojistik', 'dis', 'ticaret', 'danismanlik', 'hukuk', 'burosu', 've', 'san', 'tic', 'sanayi', 'a.s', 'as', 'ltd', 'sti', 'limited', 'sirketi', 'ith', 'ihr', 'ithalat', 'ihracat']);
+
+/**
+ * Logodaki marka adı (ör. "basis") yazı olarak okunamaz; kartta yalnızca "MALİ MÜŞAVİRLİK A.Ş." kalır.
+ * Firma adı tamamen genel kelimelerden oluşuyorsa marka alan adından tamamlanır:
+ * basismusavirlik.com.tr + "MALİ MÜŞAVİRLİK A.Ş." → "Basis Mali Müşavirlik A.Ş.".
+ * Firma hiç okunamadıysa alan adından türetilir: "Basis Müşavirlik".
+ */
+function withBrand(company: string, domain: string): string {
+  const d = domain.toLowerCase().replace(/^www\./, '').split('.')[0];
+  if (!d || FREE_MAIL.test(domain)) return company;
+  const sector = Object.keys(SECTOR_TR).find((k) => d.endsWith(k) && d.length > k.length + 2);
+  const brand = sector ? d.slice(0, -sector.length) : d;
+  const words = fold(company).replace(/[^a-z.\s]/g, ' ').split(/\s+/).map((x) => x.replace(/\.$/, '')).filter(Boolean);
+  if (!company.trim()) return sector ? `${titleCase(brand)} ${SECTOR_TR[sector]}` : titleCase(d);
+  if (brand.length >= 3 && words.length && words.every((x) => GENERIC_CO.has(x)) && !fold(company).includes(brand)) {
+    const pretty = company.split(/\s+/).map((x) => (/^[A-ZÇĞİÖŞÜ]{3,}$/.test(x.replace(/[^\p{L}]/gu, '')) && !/^(A\.?Ş|LTD|ŞTİ|STI)/i.test(x) ? titleCase(x) : x)).join(' ');
+    return `${titleCase(brand)} ${pretty}`;
+  }
+  // Firma alanı alan adından türetilmiş tek kelimeyse ("Basismusavirlik") okunaklı hale getir
+  if (sector && fold(company).replace(/\s/g, '') === d) return `${titleCase(brand)} ${SECTOR_TR[sector]}`;
+  return company;
+}
+
 /** Tarama sonucunu (yazı + QR) birleştirir; QR'daki bilgiler daha güvenilir olduğu için önceliklidir. */
 export function parseCardScan(scan: CardScan): ParsedCard {
   const fromText = parseCardText(scan.text, scan.raw);
   const fromQr = scan.qr.reduce<Partial<ParsedCard>>((a, q) => ({ ...a, ...parseQr(q) }), {});
-  return { ...fromText, ...fromQr };
+  const out = { ...fromText, ...fromQr };
+  // E-postanın alan adı web adresine çok benziyorsa (OCR hatası) web adresindekini kullan
+  const site = out.website.replace(/^www\./, '').split('/')[0].toLowerCase();
+  if (out.email && site && !fromQr.email) {
+    const dom = out.email.split('@')[1];
+    if (dom !== site && similar(dom, site) >= 0.75) out.email = `${out.email.split('@')[0]}@${site}`;
+  }
+  out.email = fixEmailLocal(out.email, out.fullName);
+  out.company = withBrand(out.company, site || out.email.split('@')[1] || '');
+  return out;
 }
 
 export function parseCardText(text: string, raw = text): ParsedCard {
@@ -294,31 +350,66 @@ export function parseCardText(text: string, raw = text): ParsedCard {
   const isTitle = (l: string) => TITLE_WORDS_RE.test(fold(l)) && !STRONG_CO.test(fold(l));
   // Adres: adres kelimeleri geçen satırlar (birden fazla olabilir; şehir satırı dahil)
   const addr: string[] = [];
-  lines.forEach((l, i) => { if (!used.has(i) && (ADDRESS_WORDS.test(fold(l)) || (hasCity(l) && l.length < 40)) && !isTitle(l) && !STRONG_CO.test(fold(l))) { addr.push(l); used.add(i); } });
+  lines.forEach((l, i) => {
+    if (used.has(i) || !(ADDRESS_WORDS.test(fold(l)) || (hasCity(l) && l.length < 40)) || isTitle(l) || STRONG_CO.test(fold(l))) return;
+    // Baştaki anlamsız kısa parçaları at ("Ola Bayraklı İZMİR" → "Bayraklı İZMİR")
+    const t = l.split(/\s+/);
+    while (t.length > 2 && t[0].replace(/[^\p{L}\d]/gu, '').length <= 3 && !/\d/.test(t[0]) && !/^(mh|mah|sk|sok|cd|cad|no|osb|d|kat|blv)\b/i.test(fold(t[0]))) t.shift();
+    addr.push(t.join(' ')); used.add(i);
+  });
   out.address = addr.join(', ').replace(/\s*,\s*,/g, ',');
 
   // Firma: önce kesin işaretliler (A.Ş., Ltd. Şti.…), sonra sektör kelimesi geçen ama ünvan olmayan satır
-  let ci = lines.findIndex((l, i) => !used.has(i) && STRONG_CO.test(fold(l)));
-  if (ci < 0) ci = lines.findIndex((l, i) => !used.has(i) && COMPANY_WORDS.test(fold(l)) && !isTitle(l));
-  if (ci >= 0) { out.company = lines[ci]; used.add(ci); }
+  let ci = lines.findIndex((l, i) => !used.has(i) && STRONG_CO.test(fold(l)) && !/@|\.com/i.test(l));
+  if (ci < 0) ci = lines.findIndex((l, i) => !used.has(i) && COMPANY_WORDS.test(fold(l)) && !isTitle(l) && !/@|\.com/i.test(l));
+  if (ci >= 0) { out.company = cleanWords(lines[ci]).join(' ') || lines[ci]; used.add(ci); }
 
   // Ünvan (art arda gelen ünvan satırları birleştirilir: "Yönetim Kurulu Başkanı · SMMM / CPA")
-  const ti = lines.findIndex((l, i) => !used.has(i) && isTitle(l) && l.length < 60);
+  const ti = lines.findIndex((l, i) => !used.has(i) && isTitle(l) && l.length < 70);
   if (ti >= 0) {
-    const parts = [lines[ti]]; used.add(ti);
+    // Baştaki/sondaki gürültüyü ayıkla ("3 YÖNETİM KURULU BAŞKANI pelle")
+    const w = cleanWords(lines[ti]);
+    while (w.length > 1 && !TITLE_WORDS_RE.test(fold(w[0])) && !TITLE_WORDS_RE.test(fold(`${w[0]} ${w[1]}`)) && w[0].length <= 3) w.shift();
+    while (w.length > 1 && !TITLE_WORDS_RE.test(fold(w[w.length - 1])) && w[w.length - 1].length <= 3) w.pop();
+    const parts = [w.join(' ')]; used.add(ti);
     const nx = ti + 1;
-    if (nx < lines.length && !used.has(nx) && isTitle(lines[nx]) && lines[nx].length < 40) { parts.push(lines[nx]); used.add(nx); }
+    if (nx < lines.length && !used.has(nx) && isTitle(lines[nx]) && lines[nx].length < 40) {
+      // İkinci satırdan yalnızca ünvan kelimeleri alınır ("ONS SMMM / CPA" → "SMMM / CPA")
+      const extra = cleanWords(lines[nx]).filter((x) => TITLE_WORDS_RE.test(fold(x)));
+      if (extra.length) parts.push(extra.join(' / '));
+      used.add(nx);
+    }
     out.title = parts.map((p) => (p === p.toLocaleUpperCase('tr-TR') && p.length > 6 && !/\//.test(p) ? titleCase(p) : p)).join(' · ');
   }
 
-  // Ad soyad: 2-4 kelimelik, rakamsız, harf ağırlıklı satır (genelde ünvanın hemen üstünde)
-  const isName = (l: string) => /^[A-Za-zÇĞİÖŞÜçğıöşü.'\s-]{4,40}$/.test(l) && l.split(/\s+/).length >= 2 && l.split(/\s+/).length <= 4 && l.split(/\s+/).every((w) => w.length >= 2) && !COMPANY_WORDS.test(fold(l)) && !STRONG_CO.test(fold(l)) && !isTitle(l) && !hasCity(l);
-  const near = ti > 0 && !used.has(ti - 1) && isName(lines[ti - 1]) ? ti - 1 : -1;
-  const ni = near >= 0 ? near : lines.findIndex((l, i) => !used.has(i) && isName(l));
-  if (ni >= 0) {
+  // Ad soyad: 2-4 kelimelik, harf ağırlıklı satır. Satıra karışan işaret/kısa parçalar temizlenip
+  // adaylar puanlanır: ünvanın hemen üstünde olması ve e-postadaki adla benzerliği öne çıkarır.
+  const emailLocal = out.email ? out.email.split('@')[0] : (`${text}\n${raw}`.match(/\b([a-z0-9._-]{4,})[g@©q][a-z0-9-]{3,}\.(com|net|org)/i)?.[1] ?? '');
+  const localParts = emailLocal.toLowerCase().split(/[._-]+/).filter((x) => x.length >= 3);
+  let best = { score: -1, words: [] as string[], i: -1 };
+  lines.forEach((l, i) => {
+    if (used.has(i) || /@|\d{3}|\.com/i.test(l)) return;
+    const w = cleanWords(l);
+    while (w.length > 2 && w[0].length <= 2) w.shift();
+    while (w.length > 2 && w[w.length - 1].length <= 2) w.pop();
+    if (w.length < 2 || w.length > 4 || w.some((x) => x.length < 2 || /\d/.test(x))) return;
+    const j = w.join(' ');
+    if (COMPANY_WORDS.test(fold(j)) || STRONG_CO.test(fold(j)) || isTitle(j) || hasCity(j) || ADDRESS_WORDS.test(fold(j))) return;
+    let score = 1;
+    if (ti >= 0 && i === ti - 1) score += 3;
+    // E-postadaki ad kelimelerden biriyle eşleşiyorsa isim o kelimeden başlar ("ANS Abdullah BAŞAR" → "Abdullah BAŞAR")
+    const k = w.findIndex((x) => localParts.some((lp) => similar(ascii(x), lp) >= 0.6));
+    if (k >= 0) { score += 4; if (k > 0 && w.length - k >= 2) w.splice(0, k); }
+    else if (w.length >= 3 && w[0].length <= 3 && w[0] === w[0].toLocaleUpperCase('tr-TR') && w[1] !== w[1].toLocaleUpperCase('tr-TR')) w.shift();
+    if (w.every((x) => /^[A-ZÇĞİÖŞÜ]/.test(x))) score += 1;
+    if (score > best.score) best = { score, words: w, i };
+  });
+  if (best.i >= 0) {
     // "Abdullah BAŞAR" → "Abdullah Başar"
-    out.fullName = lines[ni].split(/\s+/).map((w) => (w === w.toLocaleUpperCase('tr-TR') || w === w.toLocaleLowerCase('tr-TR') ? titleCase(w) : w)).join(' ');
-    used.add(ni);
+    // İsimlerde Türkçe büyük/küçük harf kuralı kullanılır ("YILMAZ" → "Yılmaz")
+    const trCase = (x: string) => x.toLocaleLowerCase('tr-TR').replace(/^./, (c) => c.toLocaleUpperCase('tr-TR'));
+    out.fullName = best.words.map((w) => (w === w.toLocaleUpperCase('tr-TR') || w === w.toLocaleLowerCase('tr-TR') ? trCase(w) : w)).join(' ');
+    used.add(best.i);
   }
 
   // E-posta okunamadıysa: "@" yerine harf okunmuş olabilir — ad soyadla eşleştirerek onar
@@ -330,15 +421,15 @@ export function parseCardText(text: string, raw = text): ParsedCard {
       if (rep) { out.email = rep; break; }
     }
   }
-  if (out.email) out.email = out.email.replace(/\.com\.t$/, '.com.tr');
+  out.email = fixEmailLocal(out.email, out.fullName);
 
   if (!out.company && out.email) {
     const dom = out.email.split('@')[1]?.split('.')[0];
     if (dom && !FREE_MAIL.test(out.email)) out.company = titleCase(dom);
   }
   if (!out.company) {
-    const rest = lines.find((l, i) => !used.has(i) && l.length > 3 && !/\d{3}/.test(l));
-    if (rest) out.company = rest;
+    const rest = lines.find((l, i) => !used.has(i) && !/@|\d|\.com/i.test(l) && cleanWords(l).some((x) => x.length >= 4));
+    if (rest) out.company = cleanWords(rest).join(' ');
   }
   return out;
 }
