@@ -3,8 +3,9 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 
 export default defineConfig({
-  // GitHub Pages için alt yol: VITE_BASE=/gumruk-crm/ (bkz. npm run deploy:pages)
-  base: process.env.VITE_BASE || '/',
+  // Panel varsayılan olarak alan adının /crm/ yolunda çalışır (https://kahramanmurat.com/crm/).
+  // GitHub Pages kopyası için VITE_BASE=/gumruk-crm/ verilir (bkz. npm run deploy:pages).
+  base: process.env.VITE_BASE || '/crm/',
   plugins: [react()],
   resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
   server: { port: 5173 },

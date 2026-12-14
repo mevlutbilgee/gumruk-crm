@@ -56,7 +56,7 @@ function ModeBanner() {
 // ---------------------------------------------------------------------------
 // Değişken seçici: tıklanınca imlecin olduğu alana {{degisken}} ekler
 // ---------------------------------------------------------------------------
-function VariablePicker({ vars, onInsert }: { vars: MessageVar[]; onInsert: (token: string) => void }) {
+export function VariablePicker({ vars, onInsert }: { vars: MessageVar[]; onInsert: (token: string) => void }) {
   const groups: { label: string; items: MessageVar[] }[] = [
     { label: 'Alıcı bilgileri', items: vars.filter((v) => v.scope === 'all' || v.scope === 'leads') },
     { label: 'Finans', items: vars.filter((v) => v.scope === 'customers') },

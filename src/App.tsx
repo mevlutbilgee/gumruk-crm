@@ -23,6 +23,13 @@ import BulkImport from './pages/BulkImport';
 import Certificates from './pages/Certificates';
 import Finance, { AccountDetail } from './pages/Finance';
 import { Invoices, Receipts } from './pages/FinanceLists';
+import Contacts, { ContactDetail } from './pages/Contacts';
+import CalendarPage from './pages/Calendar';
+import Notes from './pages/Notes';
+import Documents, { DocumentEditor, DocumentView } from './pages/Documents';
+import Cards from './pages/Cards';
+import Jobs, { JobDetail, JobForm } from './pages/Jobs';
+import RoutePlanner from './pages/RoutePlanner';
 
 function Guard({ perm, children }: { perm: Permission; children: ReactNode }) {
   const { can } = usePermissions();
@@ -69,6 +76,20 @@ export default function App() {
         <Route path="packages/import" element={<Guard perm="packages.manage"><BulkImport key="pi" entity="packages" mode="import" /></Guard>} />
         <Route path="packages" element={<Guard perm="packages.view"><Packages /></Guard>} />
         <Route path="tasks" element={<Guard perm="tasks.view"><Tasks /></Guard>} />
+        <Route path="contacts" element={<Guard perm="contacts.view"><Contacts /></Guard>} />
+        <Route path="contacts/:id" element={<Guard perm="contacts.view"><ContactDetail /></Guard>} />
+        <Route path="calendar" element={<Guard perm="calendar.view"><CalendarPage /></Guard>} />
+        <Route path="notes" element={<Guard perm="notes.view"><Notes /></Guard>} />
+        <Route path="documents" element={<Guard perm="documents.view"><Documents /></Guard>} />
+        <Route path="documents/new" element={<Guard perm="documents.manage"><DocumentEditor key="new" /></Guard>} />
+        <Route path="documents/:id" element={<Guard perm="documents.view"><DocumentView /></Guard>} />
+        <Route path="documents/:id/edit" element={<Guard perm="documents.manage"><DocumentEditor key="edit" /></Guard>} />
+        <Route path="cards" element={<Guard perm="cards.manage"><Cards /></Guard>} />
+        <Route path="jobs" element={<Guard perm="jobs.view"><Jobs /></Guard>} />
+        <Route path="jobs/new" element={<Guard perm="jobs.manage"><JobForm key="new" /></Guard>} />
+        <Route path="jobs/:id" element={<Guard perm="jobs.view"><JobDetail /></Guard>} />
+        <Route path="jobs/:id/edit" element={<Guard perm="jobs.manage"><JobForm key="edit" /></Guard>} />
+        <Route path="route" element={<Guard perm="routes.view"><RoutePlanner /></Guard>} />
         <Route path="certificates" element={<Guard perm="reports.view"><Certificates /></Guard>} />
         <Route path="reports" element={<Guard perm="reports.view"><Reports /></Guard>} />
         <Route path="users" element={<Guard perm="users.manage"><UsersPage /></Guard>} />

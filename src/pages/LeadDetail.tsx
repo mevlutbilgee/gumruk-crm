@@ -2,10 +2,13 @@ import { useMemo, useState } from 'react';
 import { ContactActions, PhoneWithWhatsApp } from '@/components/Contact';
 import { listHref } from '@/lib/hooks';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowRightLeft, Calendar, Mail, MapPin, Pencil, Send, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, Calendar, Globe, Mail, MapPin, Navigation, Pencil, Send, Trash2 } from 'lucide-react';
+import { mapsUrl, MoodBadge, SocialButtons } from '@/components/Extras';
+import FileManager from '@/components/FileManager';
+import { CompanyContacts, RelatedDocuments, RelatedEvents, RelatedJobs } from '@/components/RelatedPanels';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { CYCLE_LABELS, LEAD_QUESTIONS, LEAD_SOURCES, LEAD_STAGES, STAGE_MAP } from '@/lib/constants';
-import { applyDiscount, cx, fmtDate, fmtMoney, listPriceFor } from '@/lib/utils';
+import { applyDiscount, cx, fmtDate, fmtMoney, listPriceFor, today } from '@/lib/utils';
 import { Avatar, Badge, CertBadges, EmptyState, PageHeader, useConfirm, useToast } from '@/components/ui';
 import ActivityFeed from '@/components/ActivityFeed';
 import TaskList from '@/components/TaskList';
@@ -24,7 +27,14 @@ export default function LeadDetail() {
   const users = useDb((d) => d.users);
   const allTasks = useDb((d) => d.tasks);
   const tasks = useMemo(() => allTasks.filter((t) => t.relatedType === 'lead' && t.relatedId === id), [allTasks, id]);
-  const [tab, setTab] = useState<'activity' | 'tasks'>('activity');
+  const [tab, setTab] = useState<'activity' | 'tasks' | 'contacts' | 'calendar' | 'jobs' | 'docs' | 'files'>('activity');
+  const counts = useDb((d) => ({
+    contacts: d.contacts.filter((c) => c.employments.some((e) => e.current && e.entityType === 'lead' && e.entityId === id)).length,
+    jobs: d.jobs.filter((j) => j.related?.type === 'lead' && j.related.id === id && !['done', 'cancelled'].includes(j.status)).length,
+    docs: d.documents.filter((x) => x.related?.type === 'lead' && x.related.id === id).length,
+    events: d.events.filter((x) => x.related?.type === 'lead' && x.related.id === id && !x.done && x.date >= today()).length,
+    files: d.files.filter((f) => f.owner?.type === 'lead' && f.owner.id === id).length,
+  }));
 
   if (!l) return <div className="card"><EmptyState title="Aday bulunamadı" action={<Link to="/leads" className="btn btn-secondary">Listeye dön</Link>} /></div>;
   const pkgMap = new Map(packages.map((p) => [p.id, p]));
@@ -62,8 +72,12 @@ export default function LeadDetail() {
               <span><MapPin size={14} /> {l.city || '—'}{l.district ? ` / ${l.district}` : ''}</span>
               {l.email && <span><Mail size={14} /> <a href={`mailto:${l.email}`}>{l.email}</a></span>}
               {l.phone && <PhoneWithWhatsApp phone={l.phone} />}
+              {l.website && <span><Globe size={14} /> <a href={/^https?:/.test(l.website) ? l.website : `https://${l.website}`} target="_blank" rel="noopener noreferrer">{l.website}</a></span>}
+              {mapsUrl(l) && <span><Navigation size={14} /> <a href={mapsUrl(l)!} target="_blank" rel="noopener noreferrer">Haritada aç</a></span>}
               <span><Calendar size={14} /> Kayıt: {fmtDate(l.createdAt)}</span>
+              {l.mood && <span>Tutum: <MoodBadge mood={l.mood} withLabel /></span>}
             </div>
+            <SocialButtons social={l.social} />
           </div>
           <ContactActions phone={l.phone} email={l.email} />
           <div className="row wrap profile__actions">
@@ -107,10 +121,25 @@ export default function LeadDetail() {
       <div className="grid grid-main">
         <div>
           <div className="tabs">
-            <button className={cx('tab', tab === 'activity' && 'active')} onClick={() => setTab('activity')}>Aktiviteler</button>
-            <button className={cx('tab', tab === 'tasks' && 'active')} onClick={() => setTab('tasks')}>Görevler <span className="count">{tasks.filter((t) => !t.done).length}</span></button>
+            {([
+              ['activity', 'Aktiviteler', undefined],
+              ['tasks', 'Yapılacaklar', tasks.filter((t) => !t.done).length],
+              ...(can('contacts.view') ? [['contacts', 'Kişiler', counts.contacts] as const] : []),
+              ...(can('calendar.view') ? [['calendar', 'Takvim', counts.events] as const] : []),
+              ...(can('documents.view') ? [['docs', 'Teklifler', counts.docs] as const] : []),
+              ...(can('jobs.view') ? [['jobs', 'İşler', counts.jobs] as const] : []),
+              ...(can('files.view') ? [['files', 'Dosyalar', counts.files] as const] : []),
+            ] as const).map(([k, lbl, n]) => (
+              <button key={k} className={cx('tab', tab === k && 'active')} onClick={() => setTab(k)}>{lbl}{n !== undefined && <span className="count">{n}</span>}</button>
+            ))}
           </div>
-          {tab === 'activity' ? <ActivityFeed entityType="lead" entityId={l.id} canEdit={canEdit} /> : <div className="card"><TaskList tasks={tasks} relatedType="lead" relatedId={l.id} /></div>}
+          {tab === 'activity' && <ActivityFeed entityType="lead" entityId={l.id} canEdit={canEdit} />}
+          {tab === 'tasks' && <div className="card"><TaskList tasks={tasks} relatedType="lead" relatedId={l.id} /></div>}
+          {tab === 'contacts' && <CompanyContacts company={{ ref: { type: 'lead', id: l.id }, name: l.companyName }} />}
+          {tab === 'calendar' && <RelatedEvents related={{ type: 'lead', id: l.id }} />}
+          {tab === 'docs' && <RelatedDocuments related={{ type: 'lead', id: l.id }} />}
+          {tab === 'jobs' && <RelatedJobs related={{ type: 'lead', id: l.id }} />}
+          {tab === 'files' && <FileManager owner={{ type: 'lead', id: l.id }} />}
         </div>
         <div className="stack">
           <div className="card">
@@ -148,6 +177,7 @@ export default function LeadDetail() {
                 <dt>Son iletişim</dt><dd>{fmtDate(l.lastContactDate)}</dd>
                 <dt>Son görüşme</dt><dd>{fmtDate(l.lastMeetingDate)}</dd>
                 <dt>Referans</dt><dd>{l.reference || '—'}</dd>
+                <dt>Adres</dt><dd>{l.address || '—'}</dd>
                   <dt>Sertifikalar</dt><dd><CertBadges codes={l.certificates} /></dd>
                 <dt>Kaynak türü</dt><dd>{LEAD_SOURCES[l.source]}</dd>
                 <dt>Temsilci</dt><dd>{owner?.name ?? '—'}</dd>

@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, Building2, Target, TrendingUp, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Briefcase, Building2, CalendarDays, Target, TrendingUp, Wallet } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useDb, usePermissions } from '@/data/store';
-import { ACTIVITY_LABELS, LEAD_STAGES } from '@/lib/constants';
+import { ACTIVITY_LABELS, EVENT_KINDS, LEAD_STAGES } from '@/lib/constants';
 import { addDays, addMonths, fmtCompact, fmtDate, fmtMoney, isOverdue, monthlyValue, relativeDays, timeAgo, today } from '@/lib/utils';
 import { Avatar, Badge, EmptyState, PageHeader, StatCard } from '@/components/ui';
 import TaskList from '@/components/TaskList';
@@ -53,6 +53,11 @@ export default function Dashboard() {
   const upcoming = db.payments.filter((p) => p.status === 'pending' && p.dueDate >= T && p.dueDate <= addDays(T, db.notification.daysAhead))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 7);
   const myTasks = db.tasks.filter((t) => t.assigneeId === user?.id && !t.done);
+  const myEvents = db.events.filter((e) => !e.done && user && e.userIds.includes(user.id) && e.date >= T && e.date <= addDays(T, 7))
+    .sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? ''))).slice(0, 6);
+  const mySteps = db.jobs.filter((j) => !['done', 'cancelled'].includes(j.status))
+    .flatMap((j) => j.steps.filter((s) => !s.done && s.assigneeId === user?.id).map((s) => ({ job: j, step: s })))
+    .sort((a, b) => (a.step.dueDate ?? '9999').localeCompare(b.step.dueDate ?? '9999')).slice(0, 6);
   const recent = [...db.activities].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6);
 
   const hour = new Date().getHours();
@@ -71,6 +76,32 @@ export default function Dashboard() {
         <StatCard label="Gecikmiş alacak" value={fmtMoney(k.overdue.reduce((a, p) => a + p.amount, 0))} icon={<AlertTriangle size={18} />} tone="danger"
           meta={<Link to="/payments?status=overdue">{k.overdue.length} ödeme · detay →</Link>} />
       </div>
+
+      {(myEvents.length > 0 || mySteps.length > 0) && (
+        <div className="grid grid-2" style={{ marginBottom: 18 }}>
+          {can('calendar.view') && <div className="card">
+            <div className="card__head"><div><h3><CalendarDays size={16} style={{ verticalAlign: -3 }} /> Takvimim</h3><div className="subtle">Önümüzdeki 7 gün</div></div>
+              <Link to="/calendar?view=agenda" className="btn btn-ghost btn-sm">Takvim <ArrowRight size={14} /></Link></div>
+            {myEvents.length === 0 ? <EmptyState title="Yaklaşan etkinlik yok" /> : myEvents.map((e) => (
+              <Link key={e.id} to={`/calendar?view=agenda&date=${e.date}`} className="list-item">
+                <span className="event-dot" style={{ background: EVENT_KINDS[e.kind]?.color }} />
+                <div className="list-item__main"><div className="list-item__title">{e.title}</div><div className="list-item__sub">{EVENT_KINDS[e.kind]?.label}{e.location ? ` · ${e.location}` : ''}</div></div>
+                <div className="right subtle nowrap">{e.date === T ? 'Bugün' : relativeDays(e.date)}{e.time ? ` ${e.time}` : ''}</div>
+              </Link>
+            ))}
+          </div>}
+          {can('jobs.view') && <div className="card">
+            <div className="card__head"><div><h3><Briefcase size={16} style={{ verticalAlign: -3 }} /> Bana atanan iş adımları</h3><div className="subtle">{mySteps.length} açık adım</div></div>
+              <Link to="/jobs?who=me" className="btn btn-ghost btn-sm">İşlerim <ArrowRight size={14} /></Link></div>
+            {mySteps.length === 0 ? <EmptyState title="Size atanmış açık adım yok" /> : mySteps.map(({ job, step }) => (
+              <Link key={job.id + step.id} to={`/jobs/${job.id}`} className="list-item">
+                <div className="list-item__main"><div className="list-item__title">{step.title}</div><div className="list-item__sub">{job.code} · {job.title}</div></div>
+                {step.dueDate && <div className={`right nowrap ${step.dueDate < T ? 'text-danger' : 'subtle'}`}>{relativeDays(step.dueDate)}</div>}
+              </Link>
+            ))}
+          </div>}
+        </div>
+      )}
 
       <div className="grid grid-main" style={{ marginBottom: 18 }}>
         <div className="card">

@@ -1,6 +1,8 @@
-import { Fragment, useMemo, useState } from 'react';
-import { BellRing, Building, Database, Eye, FileClock, Mail, RotateCcw, Save, Send, ShieldCheck, X } from 'lucide-react';
-import { actions, getDb, useDb } from '@/data/store';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { BellRing, Building, Database, Eye, FileClock, Mail, RotateCcw, Save, Send, ShieldCheck, Upload, X } from 'lucide-react';
+import { actions, getDb, upgradeDatabase, useDb } from '@/data/store';
+import { getBlob, putBlob, storageEstimate } from '@/lib/fileStore';
+import { fmtSize } from '@/lib/files';
 import { ALL_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS as DEFAULTS, PERMISSION_GROUPS, ROLE_LABELS } from '@/lib/constants';
 import { buildDigest } from '@/lib/digest';
 import { cx, fmtDateTime, timeAgo } from '@/lib/utils';
@@ -267,24 +269,80 @@ function AuditTab() {
   );
 }
 
+const blobToDataUrl = (b: Blob) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
+
+/** Tam yedek: tüm kayıtlar + bu cihazdaki dosya içerikleri (base64) tek JSON dosyasında. */
+async function buildBackup(withFiles: boolean, onProgress: (n: number, total: number) => void) {
+  const db = getDb();
+  const blobs: Record<string, string> = {};
+  if (withFiles) {
+    let i = 0;
+    for (const f of db.files) {
+      const b = await getBlob(f.id);
+      if (b) blobs[f.id] = await blobToDataUrl(b);
+      onProgress(++i, db.files.length);
+    }
+  }
+  return new Blob([JSON.stringify({ kind: 'gumruk-crm-backup', createdAt: new Date().toISOString(), db, blobs })], { type: 'application/json' });
+}
+
 function DataTab() {
   const toast = useToast();
   const confirm = useConfirm();
-  const counts = useDb((d) => ({ c: d.customers.length, l: d.leads.length, p: d.payments.length, a: d.activities.length }));
-  const backup = () => {
-    const blob = new Blob([JSON.stringify(getDb(), null, 2)], { type: 'application/json' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `gumruk-crm-yedek-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+  const counts = useDb((d) => ({ c: d.customers.length, l: d.leads.length, p: d.payments.length, a: d.activities.length, k: d.contacts.length, e: d.events.length, j: d.jobs.length, doc: d.documents.length, n: d.notes.length, f: d.files.length }));
+  const [busy, setBusy] = useState('');
+  const [usage, setUsage] = useState<{ usage: number; quota: number } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { void storageEstimate().then(setUsage); }, [counts.f]);
+
+  const backup = async (withFiles: boolean) => {
+    try {
+      setBusy('Yedek hazırlanıyor…');
+      const blob = await buildBackup(withFiles, (n, t) => setBusy(`Dosyalar ekleniyor ${n}/${t}…`));
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = `crm-yedek-${new Date().toISOString().slice(0, 10)}${withFiles ? '-tam' : ''}.json`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast(`Yedek indirildi (${fmtSize(blob.size)}).`);
+    } catch { toast('Yedek oluşturulamadı.', 'error'); } finally { setBusy(''); }
+  };
+  const restore = async (file: File) => {
+    try {
+      const data = JSON.parse(await file.text()) as { kind?: string; db?: unknown; blobs?: Record<string, string> } & Record<string, unknown>;
+      const raw = (data.kind === 'gumruk-crm-backup' ? data.db : data) as Parameters<typeof upgradeDatabase>[0];
+      if (!raw || typeof raw !== 'object' || !Array.isArray((raw as { customers?: unknown }).customers)) { toast('Bu dosya bir CRM yedeği değil.', 'error'); return; }
+      const db = upgradeDatabase(raw);
+      if (!db) { toast('Yedek çok eski bir sürüme ait; geri yüklenemiyor.', 'error'); return; }
+      if (!(await confirm({ title: 'Yedek geri yüklensin mi?', danger: true, confirmText: 'Geri yükle',
+        message: <>Bu tarayıcıdaki tüm mevcut veriler, <b>{file.name}</b> içindeki verilerle değiştirilecek ({db.customers.length} müşteri, {db.leads.length} aday, {db.files.length} dosya). Öncesinde mevcut verinin yedeğini almanız önerilir.</> }))) return;
+      setBusy('Geri yükleniyor…');
+      const blobs = data.kind === 'gumruk-crm-backup' ? data.blobs ?? {} : {};
+      let i = 0; const ids = Object.keys(blobs);
+      for (const id of ids) { await putBlob(id, await (await fetch(blobs[id])).blob()); setBusy(`Dosyalar yükleniyor ${++i}/${ids.length}…`); }
+      actions.restoreDatabase(db);
+      toast('Yedek geri yüklendi.');
+    } catch { toast('Yedek okunamadı; dosya bozuk olabilir.', 'error'); } finally { setBusy(''); }
   };
   return (
     <div className="grid grid-2">
       <div className="card card__body">
         <h3 style={{ fontSize: 14.5 }}>Veri Özeti</h3>
         <dl className="dl" style={{ marginTop: 14 }}>
-          <dt>Müşteri</dt><dd>{counts.c}</dd><dt>Potansiyel müşteri</dt><dd>{counts.l}</dd>
-          <dt>Ödeme kaydı</dt><dd>{counts.p}</dd><dt>Aktivite</dt><dd>{counts.a}</dd>
+          <dt>Müşteri</dt><dd>{counts.c}</dd><dt>Potansiyel müşteri</dt><dd>{counts.l}</dd><dt>Kişi</dt><dd>{counts.k}</dd>
+          <dt>Ödeme kaydı</dt><dd>{counts.p}</dd><dt>Aktivite</dt><dd>{counts.a}</dd><dt>Takvim etkinliği</dt><dd>{counts.e}</dd>
+          <dt>İş takibi</dt><dd>{counts.j}</dd><dt>Teklif & sözleşme</dt><dd>{counts.doc}</dd><dt>Çalışma notu</dt><dd>{counts.n}</dd>
+          <dt>Dosya</dt><dd>{counts.f}{usage ? <span className="subtle"> · tarayıcıda {fmtSize(usage.usage)} kullanılıyor</span> : null}</dd>
         </dl>
-        <div className="divider" />
-        <button className="btn btn-secondary" onClick={backup}><Database size={15} /> JSON yedeği indir</button>
+      </div>
+      <div className="card card__body">
+        <h3 style={{ fontSize: 14.5 }}>Tam Yedek & Geri Yükleme</h3>
+        <p className="muted" style={{ fontSize: 13 }}>CRM'deki tüm kayıtları (müşteriler, kişiler, takvim, işler, teklifler, notlar, ayarlar) tek dosyada indirin. “Dosyalarla birlikte” seçeneği yüklenen belge ve görselleri de yedeğe katar. Düzenli aralıklarla almanız önerilir.</p>
+        <div className="row wrap gap-sm">
+          <button className="btn btn-primary" disabled={!!busy} onClick={() => void backup(true)}><Database size={15} /> Dosyalarla birlikte yedekle</button>
+          <button className="btn btn-secondary" disabled={!!busy} onClick={() => void backup(false)}><Database size={15} /> Sadece kayıtlar</button>
+          <button className="btn btn-secondary" disabled={!!busy} onClick={() => fileRef.current?.click()}><Upload size={15} /> Yedekten geri yükle</button>
+          <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void restore(f); }} />
+        </div>
+        {busy && <div className="subtle" style={{ marginTop: 10 }}>{busy}</div>}
       </div>
       <div className="card card__body">
         <h3 style={{ fontSize: 14.5 }}>Demo Verisini Sıfırla</h3>

@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { KeyRound, Pencil, Plus, Search, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
+import { KeyRound, Pencil, Plus, Search, ShieldCheck, SlidersHorizontal, Trash2, UserPlus } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
-import { ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/lib/constants';
+import { PERMISSION_GROUPS, ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/lib/constants';
 import { fmtDate, matches, timeAgo } from '@/lib/utils';
 import { ADMIN_PASSWORD_HASH, MIN_PASSWORD_LENGTH } from '@/lib/auth';
-import type { Role, User } from '@/data/types';
+import type { Permission, Role, User } from '@/data/types';
 import { Avatar, Badge, Field, Modal, PageHeader, StatCard, Switch, useConfirm, useToast } from '@/components/ui';
 
 type Form = Omit<User, 'id' | 'createdAt'> & { id?: string };
@@ -22,6 +22,7 @@ export default function UsersPage() {
   const [error, setError] = useState('');
   const [pwUser, setPwUser] = useState<User | null>(null);
   const [pw, setPw] = useState({ a: '', b: '', err: '' });
+  const [permUser, setPermUser] = useState<User | null>(null);
   const hasPassword = (u: User) => !!u.passwordHash || (u.id === 'u_admin' && !!ADMIN_PASSWORD_HASH);
   const savePassword = async () => {
     if (!pwUser) return;
@@ -74,7 +75,7 @@ export default function UsersPage() {
               {rows.map((u) => (
                 <tr key={u.id}>
                   <td><div className="company-cell"><Avatar name={u.name} /><div><div className="company-cell__name">{u.name} {u.id === me?.id && <span className="subtle">(siz)</span>}</div><div className="company-cell__sub">{u.email}{u.title ? ` · ${u.title}` : ''}</div></div></div></td>
-                  <td><Badge tone={ROLE_TONE[u.role]}>{ROLE_LABELS[u.role]}</Badge></td>
+                  <td><Badge tone={ROLE_TONE[u.role]}>{ROLE_LABELS[u.role]}</Badge>{u.permissions && u.role !== 'admin' && <div><Badge tone="warning">Özel yetki</Badge></div>}</td>
                   <td className="nowrap muted">{u.phone || '—'}</td>
                   <td className="nowrap muted">{u.lastLoginAt ? timeAgo(u.lastLoginAt) : 'Hiç'}{!hasPassword(u) && <div><Badge tone="warning">Şifre yok</Badge></div>}</td>
                   <td className="nowrap muted">{fmtDate(u.createdAt)}</td>
@@ -86,6 +87,7 @@ export default function UsersPage() {
                   </td>
                   <td className="actions">
                     <button className="btn btn-ghost btn-icon btn-sm" onClick={() => { setError(''); setForm({ ...u }); }} aria-label="Düzenle"><Pencil size={14} /></button>
+                    {u.role !== 'admin' && <button className="btn btn-ghost btn-icon btn-sm" title="Modül yetkileri" aria-label="Modül yetkileri" onClick={() => setPermUser(u)}><SlidersHorizontal size={14} /></button>}
                     <button className="btn btn-ghost btn-icon btn-sm" title="Şifre belirle" onClick={() => { setPw({ a: '', b: '', err: '' }); setPwUser(u); }}><KeyRound size={14} /></button>
                     {u.id !== me?.id && <button className="btn btn-danger-ghost btn-icon btn-sm" onClick={() => remove(u)} aria-label="Sil"><Trash2 size={14} /></button>}
                   </td>
@@ -121,6 +123,7 @@ export default function UsersPage() {
           </div>
         )}
       </Modal>
+      <UserPermissionsModal user={permUser} onClose={() => setPermUser(null)} />
       <Modal open={!!pwUser} onClose={() => setPwUser(null)} size="sm" title="Şifre belirle" subtitle={pwUser && `${pwUser.name} · ${pwUser.email}`}
         footer={<><button className="btn btn-secondary" onClick={() => setPwUser(null)}>Vazgeç</button><button className="btn btn-primary" onClick={savePassword}>Kaydet</button></>}>
         <div className="stack" style={{ gap: 14 }}>
@@ -135,5 +138,46 @@ export default function UsersPage() {
         </div>
       </Modal>
     </>
+  );
+}
+
+/** Kullanıcıya özel modül yetkileri: rol varsayılanını kullan veya tek tek aç/kapat. */
+function UserPermissionsModal({ user, onClose }: { user: User | null; onClose: () => void }) {
+  const toast = useToast();
+  const rolePerms = useDb((d) => d.rolePermissions);
+  const [custom, setCustom] = useState(false);
+  const [sel, setSel] = useState<Set<Permission>>(new Set());
+  const [lastId, setLastId] = useState<string | null>(null);
+  if (user && user.id !== lastId) {
+    setLastId(user.id);
+    setCustom(!!user.permissions);
+    setSel(new Set(user.permissions ?? rolePerms[user.role] ?? []));
+  }
+  if (!user && lastId) setLastId(null);
+  const toggle = (k: Permission) => setSel((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const save = () => {
+    if (!user) return;
+    actions.setUserPermissions(user.id, custom ? [...sel] : undefined);
+    toast(custom ? `${user.name} için özel yetkiler kaydedildi.` : `${user.name} artık rol yetkilerini kullanıyor.`);
+    onClose();
+  };
+  return (
+    <Modal open={!!user} onClose={onClose} size="lg" title="Modül yetkileri" subtitle={user ? `${user.name} · ${ROLE_LABELS[user.role]}` : undefined}
+      footer={<><button className="btn btn-secondary" onClick={onClose}>Vazgeç</button><button className="btn btn-primary" onClick={save}>Kaydet</button></>}>
+      {user && <div className="stack" style={{ gap: 14 }}>
+        <label className="row gap-sm"><Switch checked={custom} onChange={(v) => { setCustom(v); if (!v) setSel(new Set(rolePerms[user.role] ?? [])); }} />
+          <span><div className="strong">Bu kullanıcıya özel yetki tanımla</div><div className="subtle">Kapalıyken “{ROLE_LABELS[user.role]}” rolünün yetkileri geçerlidir (Ayarlar → Roller & Yetkiler).</div></span></label>
+        <div className={custom ? 'perm-grid' : 'perm-grid is-disabled'}>
+          {PERMISSION_GROUPS.map((g) => (
+            <div key={g.group} className="perm-group">
+              <div className="perm-group__title">{g.group}</div>
+              {g.items.filter((i) => i.key !== 'users.manage' && i.key !== 'settings.manage').map((i) => (
+                <label key={i.key} className="check"><input type="checkbox" disabled={!custom} checked={sel.has(i.key)} onChange={() => toggle(i.key)} /> {i.label}</label>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>}
+    </Modal>
   );
 }

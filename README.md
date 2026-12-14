@@ -138,7 +138,46 @@ Demo verisini sıfırlamak için: **Ayarlar → Veri → Sıfırla**.
 - Görevler (öncelik, atama, ilgili kayıt, gecikmiş/bugün/bu hafta gruplaması)
 - Aktivite kaydı (arama, toplantı, e-posta, not)
 - Raporlar: aylık tahsilat, yeni müşteri, paket performansı, şehir/sektör dağılımı, kaynak dönüşümü, temsilci performansı
-- Global arama (⌘K / Ctrl+K), denetim kaydı (audit log), açık/koyu tema, mobil uyumlu arayüz, JSON yedek
+- Global arama (⌘K / Ctrl+K; firma, kişi, iş, teklif, not), denetim kaydı (audit log), açık/koyu tema, mobil uyumlu arayüz
+
+**Kişiler, takvim ve ekip çalışması (v10)**
+- **Kişiler:** firmalardan bağımsız kişi kartları; firma değiştirdiğinde iş geçmişi korunur
+  (eski firma kapanır, yenisi açılır). Müşteri ve aday sayfalarında “Çalışanlar” sekmesi (şu anki ve eski çalışanlar).
+- **Duygu durumu** (🙂 pozitif / 😐 nötr / 😠 kızgın), **LinkedIn / Instagram / Facebook** kısayolları,
+  **konum** (Google Maps bağlantısı yapıştır veya “Buradayım”), ilçe ve adres alanları.
+- **Takvim & hatırlatıcılar:** ay / hafta / ajanda görünümü; toplantı, ziyaret, arama, son tarih;
+  yapılacaklar, iş adımları, ödeme vadeleri ve aktiviteler aynı takvimde. Ekip üyelerine atanır,
+  zamanı gelince ekranda uyarı + tarayıcı bildirimi (10 dk / 1 saat ertele).
+- **Yapılacaklar:** alt maddeler (kontrol listesi), hatırlatma saati, atanan kişi.
+- **Sesle yazma:** not ve açıklama alanlarında mikrofon butonu (Chrome / Edge / Safari).
+- **Dosyalar:** müşteri, aday, kişi, iş ve notlara dosya / fotoğraf ekleme (mobilde doğrudan kamera).
+- **Teklif & sözleşme:** şablondan otomatik doldurulan teklif ve sözleşmeler (`{{firmaAdi}}`, `{{hizmetTablosu}}`…),
+  hizmet paketlerinden fiyat tablosu, KDV/toplam, yazdır / PDF, e-postayla gönder, durum takibi
+  (gönderildi, kabul, imzalandı…), geçmiş teklifler ve **tanıtım broşürleri** arşivi.
+- **Kartvizitler:** telefonla fotoğrafını çek → yazılar otomatik okunur (Türkçe OCR, tarayıcıda çalışır) →
+  tek tıkla kişi ve istenirse potansiyel müşteri olarak kaydedilir.
+- **İş takibi (ERP):** DİİB, yatırım teşvik, Turquality vb. işler; sorumlu + ekip, adım adım görevlendirme,
+  işe özel alanlar (belge no, süre bitişi…), liste ve pano görünümü, yorumlar, dosyalar.
+- **Harita & rota:** ziyaret edilecek firmaları seç, en kısa sıraya diz, Google Haritalar'da yol tarifi aç,
+  ziyaretleri takvime ekle.
+- **Çalışma notları:** mevzuat, yatırım teşvik vb. konularda kategorili, aranabilir ekip notları.
+- **Kullanıcıya özel yetkiler:** rol yetkilerinin üstüne kişi bazında modül aç/kapat.
+- **Tam yedek:** tüm kayıtlar + dosyalar tek dosyada; yedekten geri yükleme.
+
+## Canlıya alma: kahramanmurat.com/crm
+
+Panel alan adının `/crm` yolunda çalışacak şekilde derlenir (`vite.config.ts` → `base: '/crm/'`).
+
+1. `npm run build` → `dist/` klasörü oluşur.
+2. `dist/` klasörünün **içindekileri** sunucudaki `public_html/crm/` klasörüne yükleyin
+   (FTP / cPanel Dosya Yöneticisi). `.htaccess` dosyası da gelir (gizli dosya; FTP'de “gizli dosyaları göster”).
+3. `.htaccess` Apache'de tüm alt sayfaları (`/crm/customers/…`) `index.html`'e yönlendirir;
+   Nginx kullanılıyorsa: `location /crm/ { try_files $uri $uri/ /crm/index.html; }`.
+4. Netlify / Cloudflare Pages için `public/_redirects` hazırdır.
+5. E-posta Worker'ında `ALLOWED_ORIGIN` kahramanmurat.com için ayarlıdır.
+
+> Veritabanı bağlanana kadar veriler her kullanıcının **kendi tarayıcısında** tutulur (demo modu);
+> ekip arasında paylaşım için Supabase bağlantısı gerekir (aşağıya bakın).
 
 ## Proje yapısı
 
@@ -156,6 +195,8 @@ supabase/migrations/0002_certificates.sql   Sertifika sütunları, GIN indeksler
 supabase/migrations/0003_services.sql       17 hizmet çeşidi; eski 5 paket pasife alınır
 supabase/migrations/0004_finance_leads.sql  Aday takip alanları, faturalar, tahsilatlar, müşteri diğer adları, bakiye görünümü
 supabase/migrations/0005_messaging.sql      E-posta şablonları, toplu gönderimler, otomatik bildirim kuralları
+supabase/migrations/0006_modules.sql        Kişiler, iş geçmişi, takvim, notlar, dosyalar (Storage), teklif/sözleşme,
+                                            kartvizitler, iş takibi, kullanıcıya özel yetkiler, duygu/sosyal/konum
 workers/payment-reminder/           Cloudflare Worker — cron ile ödeme özeti; POST /send ile toplu/otomatik e-posta (Resend)
 ```
 

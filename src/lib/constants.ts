@@ -88,8 +88,32 @@ export const PERMISSION_GROUPS: { group: string; items: { key: Permission; label
     { key: 'tasks.view', label: 'Görüntüle' },
     { key: 'tasks.manage', label: 'Oluştur / düzenle' },
   ] },
-  { group: 'İletişim', items: [
+  { group: 'Kişiler & Kartvizitler', items: [
+    { key: 'contacts.view', label: 'Kişileri görüntüle' },
+    { key: 'contacts.manage', label: 'Kişi ekle / düzenle / sil' },
+    { key: 'cards.manage', label: 'Kartvizit tara / kaydet' },
+  ] },
+  { group: 'Takvim & Hatırlatıcılar', items: [
+    { key: 'calendar.view', label: 'Ekip takvimini görüntüle' },
+    { key: 'calendar.manage', label: 'Etkinlik / hatırlatıcı oluştur' },
+  ] },
+  { group: 'İş Takibi', items: [
+    { key: 'jobs.view', label: 'İşleri görüntüle' },
+    { key: 'jobs.manage', label: 'İş aç, görevlendir, düzenle' },
+  ] },
+  { group: 'Teklif & Sözleşme', items: [
+    { key: 'documents.view', label: 'Teklif, sözleşme ve broşürleri görüntüle' },
+    { key: 'documents.manage', label: 'Teklif / sözleşme hazırla, şablon yönet' },
+  ] },
+  { group: 'Dosyalar & Notlar', items: [
+    { key: 'files.view', label: 'Dosyaları görüntüle / indir' },
+    { key: 'files.manage', label: 'Dosya yükle / sil' },
+    { key: 'notes.view', label: 'Çalışma notlarını görüntüle' },
+    { key: 'notes.manage', label: 'Çalışma notu yaz / düzenle' },
+  ] },
+  { group: 'İletişim & Saha', items: [
     { key: 'messages.send', label: 'Toplu e-posta gönder' },
+    { key: 'routes.view', label: 'Harita & rota planlama' },
   ] },
   { group: 'Yönetim', items: [
     { key: 'users.manage', label: 'Kullanıcı yönetimi' },
@@ -100,18 +124,75 @@ export const PERMISSION_GROUPS: { group: string; items: { key: Permission; label
 
 export const ALL_PERMISSIONS: Permission[] = PERMISSION_GROUPS.flatMap((g) => g.items.map((i) => i.key));
 
+/** v10 ile gelen modüllerin rollere varsayılan yetkileri (mevcut kurulumlara da eklenir). */
+export const NEW_MODULE_DEFAULTS: Record<'manager' | 'sales' | 'accounting' | 'viewer', Permission[]> = {
+  manager: ['contacts.view', 'contacts.manage', 'cards.manage', 'calendar.view', 'calendar.manage', 'jobs.view', 'jobs.manage',
+    'documents.view', 'documents.manage', 'files.view', 'files.manage', 'notes.view', 'notes.manage', 'routes.view'],
+  sales: ['contacts.view', 'contacts.manage', 'cards.manage', 'calendar.view', 'calendar.manage', 'jobs.view', 'jobs.manage',
+    'documents.view', 'documents.manage', 'files.view', 'files.manage', 'notes.view', 'notes.manage', 'routes.view'],
+  accounting: ['contacts.view', 'calendar.view', 'calendar.manage', 'jobs.view', 'documents.view', 'files.view', 'notes.view'],
+  viewer: ['contacts.view', 'calendar.view', 'jobs.view', 'documents.view', 'files.view', 'notes.view'],
+};
+
+export const MOODS: { key: 'angry' | 'neutral' | 'positive'; emoji: string; label: string; tone: Tone }[] = [
+  { key: 'positive', emoji: '🙂', label: 'Pozitif', tone: 'success' },
+  { key: 'neutral', emoji: '😐', label: 'Nötr', tone: 'neutral' },
+  { key: 'angry', emoji: '😠', label: 'Kızgın', tone: 'danger' },
+];
+
+export const CONTACT_KINDS: Record<'employee' | 'individual' | 'partner' | 'other', string> = {
+  employee: 'Firma çalışanı', individual: 'Bireysel müşteri', partner: 'İş ortağı / referans', other: 'Diğer',
+};
+
+export const EVENT_KINDS: Record<'meeting' | 'call' | 'visit' | 'reminder' | 'deadline' | 'other', { label: string; color: string }> = {
+  meeting: { label: 'Toplantı', color: '#4f46e5' },
+  call: { label: 'Arama', color: '#0891b2' },
+  visit: { label: 'Ziyaret', color: '#16a34a' },
+  reminder: { label: 'Hatırlatıcı', color: '#d97706' },
+  deadline: { label: 'Son tarih', color: '#dc2626' },
+  other: { label: 'Diğer', color: '#64748b' },
+};
+
+export const REMIND_OPTIONS: { value: number; label: string }[] = [
+  { value: 0, label: 'Tam zamanında' }, { value: 10, label: '10 dk önce' }, { value: 30, label: '30 dk önce' },
+  { value: 60, label: '1 saat önce' }, { value: 180, label: '3 saat önce' }, { value: 1440, label: '1 gün önce' }, { value: 2880, label: '2 gün önce' },
+];
+
+export const DEFAULT_JOB_TYPES = ['DİİB', 'Yatırım Teşvik', 'Turquality', 'YYS (AEO)', 'Dahilde İşleme Kapatma', 'Danışmanlık', 'Diğer'];
+export const DEFAULT_NOTE_CATEGORIES = ['Mevzuat', 'Yatırım Teşvik', 'DİİB', 'Gümrük İşlemleri', 'Toplantı Notu', 'Genel'];
+
+export const JOB_STATUS: { key: 'new' | 'in_progress' | 'waiting' | 'done' | 'cancelled'; label: string; tone: Tone }[] = [
+  { key: 'new', label: 'Yeni', tone: 'info' },
+  { key: 'in_progress', label: 'Devam ediyor', tone: 'primary' },
+  { key: 'waiting', label: 'Beklemede', tone: 'warning' },
+  { key: 'done', label: 'Tamamlandı', tone: 'success' },
+  { key: 'cancelled', label: 'İptal', tone: 'neutral' },
+];
+
+export const DOC_STATUS: Record<'draft' | 'sent' | 'accepted' | 'rejected' | 'signed' | 'cancelled' | 'expired', { label: string; tone: Tone }> = {
+  draft: { label: 'Taslak', tone: 'neutral' },
+  sent: { label: 'Gönderildi', tone: 'info' },
+  accepted: { label: 'Kabul edildi', tone: 'success' },
+  rejected: { label: 'Reddedildi', tone: 'danger' },
+  signed: { label: 'İmzalandı', tone: 'success' },
+  cancelled: { label: 'İptal', tone: 'neutral' },
+  expired: { label: 'Süresi doldu', tone: 'warning' },
+};
+
 export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   admin: [...ALL_PERMISSIONS],
   manager: ALL_PERMISSIONS.filter((p) => !['users.manage', 'settings.manage'].includes(p)),
   sales: [
     'dashboard.view', 'customers.view', 'customers.create', 'customers.edit',
     'leads.view', 'leads.create', 'leads.edit', 'packages.view', 'payments.view', 'tasks.view', 'tasks.manage',
+    ...NEW_MODULE_DEFAULTS.sales,
   ],
   accounting: [
     'dashboard.view', 'customers.view', 'payments.view', 'payments.edit', 'packages.view', 'reports.view',
     'export.data', 'tasks.view',
+    ...NEW_MODULE_DEFAULTS.accounting,
   ],
-  viewer: ['dashboard.view', 'customers.view', 'leads.view', 'packages.view', 'payments.view', 'tasks.view'],
+  viewer: ['dashboard.view', 'customers.view', 'leads.view', 'packages.view', 'payments.view', 'tasks.view', ...NEW_MODULE_DEFAULTS.viewer],
 };
 
 export const CYCLE_LABELS: Record<BillingCycle, string> = { monthly: 'Aylık', yearly: 'Yıllık' };

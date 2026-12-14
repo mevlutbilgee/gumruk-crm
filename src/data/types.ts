@@ -29,7 +29,21 @@ export type Permission =
   | 'settings.manage'
   | 'audit.view'
   | 'export.data'
-  | 'messages.send';
+  | 'messages.send'
+  | 'contacts.view'
+  | 'contacts.manage'
+  | 'calendar.view'
+  | 'calendar.manage'
+  | 'notes.view'
+  | 'notes.manage'
+  | 'files.view'
+  | 'files.manage'
+  | 'documents.view'
+  | 'documents.manage'
+  | 'cards.manage'
+  | 'jobs.view'
+  | 'jobs.manage'
+  | 'routes.view';
 
 export interface User {
   id: ID;
@@ -43,6 +57,23 @@ export interface User {
   lastLoginAt?: string;
   /** Yalnızca demo modunda: e-posta ile tuzlanmış SHA-256 şifre özeti */
   passwordHash?: string;
+  /** Kişiye özel yetkiler. Tanımlıysa rol yetkileri yerine bu liste kullanılır. */
+  permissions?: Permission[];
+}
+
+/** İlgili kişinin tutumu (duygu durumu) */
+export type Mood = 'angry' | 'neutral' | 'positive';
+
+/** Sosyal medya ve konum alanları (müşteri, aday, kişi ortak) */
+export interface SocialLinks {
+  linkedin?: string;
+  instagram?: string;
+  facebook?: string;
+  x?: string;
+}
+export interface GeoPoint {
+  lat: number;
+  lng: number;
 }
 
 export type BillingCycle = 'monthly' | 'yearly';
@@ -99,6 +130,9 @@ export interface Customer {
   notes?: string;
   /** Fatura/tahsilat eşleştirmede kullanılan diğer adlar (örn. "İSBA") */
   aliases?: string[];
+  mood?: Mood;
+  social?: SocialLinks;
+  location?: GeoPoint;
   /** Toplu bilgilendirme e-postalarına dahil edilmez */
   emailOptOut?: boolean;
   subscriptions: Subscription[];
@@ -134,6 +168,9 @@ export interface Lead {
   lastContactDate?: string;
   lastMeetingDate?: string;
   profile?: Partial<Record<LeadQuestionKey, boolean>>;
+  mood?: Mood;
+  social?: SocialLinks;
+  location?: GeoPoint;
   /** Toplu bilgilendirme e-postalarına dahil edilmez */
   emailOptOut?: boolean;
   sector: string;
@@ -142,6 +179,8 @@ export interface Lead {
   email: string;
   phone: string;
   city: string;
+  address?: string;
+  website?: string;
   source: LeadSource;
   stage: LeadStage;
   probability: number; // %
@@ -218,6 +257,12 @@ export interface Activity {
 
 export type TaskPriority = 'low' | 'medium' | 'high';
 
+export interface ChecklistItem {
+  id: ID;
+  text: string;
+  done: boolean;
+}
+
 export interface Task {
   id: ID;
   title: string;
@@ -228,8 +273,224 @@ export interface Task {
   assigneeId: ID;
   relatedType?: 'customer' | 'lead';
   relatedId?: ID;
+  /** Alt adımlar (yapılacaklar listesi) */
+  checklist?: ChecklistItem[];
+  /** Hatırlatma: bitiş gününden kaç dakika önce (gün başı 09:00 baz alınır) */
+  remindAt?: string;
   createdBy: ID;
   createdAt: string;
+}
+
+/** Kayıt bağlantısı: bir kaydın hangi müşteri/aday/kişi/işe ait olduğu */
+export type EntityType = 'customer' | 'lead' | 'contact' | 'job' | 'note';
+export interface EntityRef {
+  type: EntityType;
+  id: ID;
+}
+
+// ---------------- Kişiler ----------------
+/** Kişinin bir firmadaki görevi. Firma değişince eski kayıt kapatılır (endDate), yenisi eklenir. */
+export interface Employment {
+  id: ID;
+  /** Sistemdeki firma (müşteri veya aday); yoksa yalnızca firma adı tutulur */
+  entityType?: 'customer' | 'lead';
+  entityId?: ID;
+  companyName: string;
+  title?: string;
+  startDate?: string;
+  endDate?: string;
+  current: boolean;
+}
+
+export type ContactKind = 'employee' | 'individual' | 'partner' | 'other';
+
+export interface Contact {
+  id: ID;
+  firstName: string;
+  lastName: string;
+  kind: ContactKind;
+  email?: string;
+  phone?: string;
+  phone2?: string;
+  city?: string;
+  district?: string;
+  address?: string;
+  birthday?: string;
+  mood?: Mood;
+  social?: SocialLinks;
+  employments: Employment[];
+  tags: string[];
+  notes?: string;
+  ownerId: ID;
+  emailOptOut?: boolean;
+  /** Kartvizitten oluşturulduysa */
+  cardId?: ID;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ---------------- Takvim & hatırlatıcı ----------------
+export type EventKind = 'meeting' | 'call' | 'visit' | 'reminder' | 'deadline' | 'other';
+
+export interface CalendarEvent {
+  id: ID;
+  title: string;
+  kind: EventKind;
+  /** yyyy-mm-dd */
+  date: string;
+  /** HH:mm; boşsa tüm gün */
+  time?: string;
+  /** Dakika cinsinden süre */
+  duration?: number;
+  location?: string;
+  description?: string;
+  /** Katılımcı / sorumlu ekip üyeleri */
+  userIds: ID[];
+  related?: EntityRef;
+  /** Kaç dakika önce hatırlatılsın; boşsa hatırlatma yok */
+  remindBefore?: number;
+  /** Hatırlatma gösterilen kullanıcılar (tekrar göstermemek için) */
+  remindedFor?: ID[];
+  done?: boolean;
+  createdBy: ID;
+  createdAt: string;
+}
+
+// ---------------- Çalışma notları ----------------
+export interface WorkNote {
+  id: ID;
+  title: string;
+  category: string;
+  body: string;
+  tags: string[];
+  pinned?: boolean;
+  related?: EntityRef;
+  createdBy: ID;
+  updatedBy?: ID;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ---------------- Dosyalar ----------------
+/** Dosya meta verisi. İçerik demo modda IndexedDB'de, canlıda Supabase Storage'da tutulur. */
+export interface StoredFile {
+  id: ID;
+  name: string;
+  mime: string;
+  size: number;
+  /** Bağlı kayıt; yoksa ortak kütüphane (broşürler vb.) */
+  owner?: EntityRef;
+  folder: 'general' | 'brochure' | 'card' | 'document' | 'photo';
+  description?: string;
+  createdBy: ID;
+  createdAt: string;
+}
+
+// ---------------- Teklif & sözleşme ----------------
+export type DocKind = 'proposal' | 'contract';
+export type DocStatus = 'draft' | 'sent' | 'accepted' | 'rejected' | 'signed' | 'cancelled' | 'expired';
+
+export interface DocTemplate {
+  id: ID;
+  kind: DocKind;
+  name: string;
+  title: string;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DocLine {
+  id: ID;
+  packageId?: ID;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  /** Yüzde indirim */
+  discount: number;
+}
+
+export interface SalesDocument {
+  id: ID;
+  kind: DocKind;
+  number: string;
+  title: string;
+  related?: EntityRef;
+  /** Kayıt anındaki firma adı (kayıt silinse de belge okunur kalsın) */
+  partyName: string;
+  templateId?: ID;
+  body: string;
+  lines: DocLine[];
+  vatRate: number;
+  currency: 'TRY' | 'USD' | 'EUR';
+  issueDate: string;
+  validUntil?: string;
+  status: DocStatus;
+  sentAt?: string;
+  ownerId: ID;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ---------------- Kartvizitler ----------------
+export interface BusinessCard {
+  id: ID;
+  fileIds: ID[];
+  fullName: string;
+  company?: string;
+  title?: string;
+  phone?: string;
+  email?: string;
+  website?: string;
+  address?: string;
+  /** OCR ile okunan ham metin */
+  rawText?: string;
+  notes?: string;
+  contactId?: ID;
+  createdBy: ID;
+  createdAt: string;
+}
+
+// ---------------- İş takibi ----------------
+export type JobStatus = 'new' | 'in_progress' | 'waiting' | 'done' | 'cancelled';
+
+export interface JobStep {
+  id: ID;
+  title: string;
+  assigneeId?: ID;
+  dueDate?: string;
+  done: boolean;
+  doneAt?: string;
+  note?: string;
+}
+
+export interface JobComment {
+  id: ID;
+  userId: ID;
+  text: string;
+  createdAt: string;
+}
+
+export interface Job {
+  id: ID;
+  code: string;
+  title: string;
+  type: string;
+  related?: EntityRef;
+  status: JobStatus;
+  priority: TaskPriority;
+  ownerId: ID;
+  memberIds: ID[];
+  startDate?: string;
+  dueDate?: string;
+  /** Ek alanlar (örn. DİİB no, belge tarihi); türüne göre serbest */
+  fields: Record<string, string>;
+  steps: JobStep[];
+  comments: JobComment[];
+  description?: string;
+  createdBy: ID;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AuditEntry {
@@ -266,7 +527,7 @@ export interface EmailLog {
   error?: string;
   campaignId?: ID;
   automationId?: AutomationKind;
-  entityType?: 'customer' | 'lead';
+  entityType?: 'customer' | 'lead' | 'contact';
   entityId?: ID;
   createdAt: string;
 }
@@ -340,6 +601,16 @@ export interface Database {
   templates: EmailTemplate[];
   campaigns: EmailCampaign[];
   automations: EmailAutomation[];
+  contacts: Contact[];
+  events: CalendarEvent[];
+  notes: WorkNote[];
+  files: StoredFile[];
+  docTemplates: DocTemplate[];
+  documents: SalesDocument[];
+  cards: BusinessCard[];
+  jobs: Job[];
+  /** İş türleri (DİİB, Yatırım Teşvik …) ve not kategorileri yönetilebilir listeler */
+  lists: { jobTypes: string[]; noteCategories: string[] };
   rolePermissions: Record<Role, Permission[]>;
   notification: NotificationSettings;
   company: CompanySettings;

@@ -3,12 +3,13 @@
 import { BANK_ACCOUNTS, CERTIFICATES, DEFAULT_ROLE_PERMISSIONS, LEAD_PLANNING, LEAD_SOURCES, LEAD_STAGES, SECTORS, SEED_CITIES } from '@/lib/constants';
 import { addDays, addMonths, buildSchedule, listPriceFor, today, uid } from '@/lib/utils';
 import { DEFAULT_AUTOMATIONS, DEFAULT_TEMPLATES } from '@/lib/messaging';
+import { modulesSeed } from './seedModules';
 import type {
   Activity, ActivityType, AuditEntry, BillingCycle, Customer, Database, Invoice, Lead, LeadSource, Payment, Receipt,
   ServicePackage, Subscription, Task, User,
 } from './types';
 
-export const DB_VERSION = 9;
+export const DB_VERSION = 10;
 
 function mulberry32(a: number) {
   return () => {
@@ -214,6 +215,7 @@ export function createSeed(): Database {
     users, packages, customers, leads, payments, invoices, receipts, activities, tasks, audit,
     emails: [],
     ...messagingSeed(),
+    ...modulesSeed({ customers, leads }, true),
     rolePermissions: structuredClone(DEFAULT_ROLE_PERMISSIONS),
     notification: {
       enabled: true, frequency: 'daily', sendHour: 9, monthlyDay: 1, daysAhead: 7, includeOverdue: true,
@@ -325,7 +327,7 @@ export function messagingSeed() {
 export function migrateV8(db: Database): Database {
   const rp = { ...db.rolePermissions };
   for (const r of ['admin', 'manager'] as const) if (!rp[r].includes('messages.send')) rp[r] = [...rp[r], 'messages.send'];
-  return { ...db, version: DB_VERSION, ...messagingSeed(), rolePermissions: rp };
+  return { ...db, version: 9, ...messagingSeed(), rolePermissions: rp };
 }
 
 /** v7 → v8: mevcut veriyi korur; aday takip alanları ve demo cari hareketleri eklenir. */

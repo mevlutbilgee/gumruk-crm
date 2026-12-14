@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Award, BarChart3, Bell, Building2, CalendarClock, CheckSquare, ChevronDown, FileText, LayoutDashboard, LogOut, Menu, Moon, Package,
-  Scale, Search, Send, Settings, Ship, Sun, Target, UserCog, Users, Wallet,
+  Award, BarChart3, Bell, Briefcase, Building2, CalendarClock, CalendarDays, CheckSquare, ChevronDown, Contact as ContactIcon, FileSignature, FileText,
+  IdCard, LayoutDashboard, LogOut, Map as MapIcon, Menu, Moon, NotebookPen, Package, Scale, Search, Send, Settings, Ship, Sun, Target, UserCog, Users, Wallet,
 } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { DATA_MODE } from '@/data/supabase';
@@ -10,6 +10,7 @@ import { ROLE_LABELS } from '@/lib/constants';
 import { addDays, cx, fmtMoney, matches, relativeDays, today } from '@/lib/utils';
 import type { Permission } from '@/data/types';
 import { Avatar } from './ui';
+import ReminderWatcher from './Reminders';
 
 function useTheme() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -50,14 +51,24 @@ export default function Layout() {
   const overdueCount = useDb((d) => d.payments.filter((p) => p.status === 'pending' && p.dueDate < T).length);
   const openTasks = useDb((d) => d.tasks.filter((t) => !t.done && t.assigneeId === user?.id).length);
   const leadCount = useDb((d) => d.leads.filter((l) => !['won', 'lost'].includes(l.stage)).length);
+  const todayEvents = useDb((d) => d.events.filter((e) => e.date === T && !e.done && e.userIds.includes(user?.id ?? '')).length);
+  const myJobSteps = useDb((d) => d.jobs.filter((j) => !['done', 'cancelled'].includes(j.status)).reduce((a, j) => a + j.steps.filter((s) => !s.done && s.assigneeId === user?.id).length, 0));
 
   const nav: { to: string; label: string; icon: JSX.Element; perm: Permission; count?: number; alert?: boolean }[][] = [
     [
       { to: '/', label: 'Gösterge Paneli', icon: <LayoutDashboard size={18} />, perm: 'dashboard.view' },
       { to: '/customers', label: 'Müşteriler', icon: <Building2 size={18} />, perm: 'customers.view' },
       { to: '/leads', label: 'Potansiyel Müşteriler', icon: <Target size={18} />, perm: 'leads.view', count: leadCount },
-      { to: '/tasks', label: 'Görevler', icon: <CheckSquare size={18} />, perm: 'tasks.view', count: openTasks || undefined },
+      { to: '/contacts', label: 'Kişiler', icon: <ContactIcon size={18} />, perm: 'contacts.view' },
+      { to: '/calendar', label: 'Takvim', icon: <CalendarDays size={18} />, perm: 'calendar.view', count: todayEvents || undefined },
+      { to: '/tasks', label: 'Yapılacaklar', icon: <CheckSquare size={18} />, perm: 'tasks.view', count: openTasks || undefined },
+      { to: '/jobs', label: 'İş Takibi', icon: <Briefcase size={18} />, perm: 'jobs.view', count: myJobSteps || undefined },
+      { to: '/documents', label: 'Teklif & Sözleşme', icon: <FileSignature size={18} />, perm: 'documents.view' },
+    ],
+    [
       { to: '/messages', label: 'Toplu E-posta', icon: <Send size={18} />, perm: 'messages.send' },
+      { to: '/route', label: 'Harita & Rota', icon: <MapIcon size={18} />, perm: 'routes.view' },
+      { to: '/cards', label: 'Kartvizitler', icon: <IdCard size={18} />, perm: 'cards.manage' },
     ],
     [
       { to: '/finance', label: 'Cari Bakiye', icon: <Scale size={18} />, perm: 'payments.view' },
@@ -68,6 +79,7 @@ export default function Layout() {
     [
       { to: '/packages', label: 'Hizmet Paketleri', icon: <Package size={18} />, perm: 'packages.view' },
       { to: '/certificates', label: 'Sertifikalar', icon: <Award size={18} />, perm: 'reports.view' },
+      { to: '/notes', label: 'Çalışma Notları', icon: <NotebookPen size={18} />, perm: 'notes.view' },
       { to: '/reports', label: 'Raporlar', icon: <BarChart3 size={18} />, perm: 'reports.view' },
     ],
     [
@@ -75,7 +87,7 @@ export default function Layout() {
       { to: '/settings', label: 'Ayarlar', icon: <Settings size={18} />, perm: 'settings.manage' },
     ],
   ];
-  const sections = ['Ana Menü', 'Finans', 'Hizmetler & Analiz', 'Yönetim'];
+  const sections = ['Ana Menü', 'Saha & İletişim', 'Finans', 'Hizmetler & Analiz', 'Yönetim'];
 
   return (
     <div className="app">
@@ -127,6 +139,7 @@ export default function Layout() {
         </header>
         <main className="content">
           {user && <Outlet />}
+          {user && <ReminderWatcher />}
         </main>
       </div>
     </div>
@@ -143,6 +156,10 @@ function GlobalSearch() {
   const { can } = usePermissions();
   const customers = useDb((d) => d.customers);
   const leads = useDb((d) => d.leads);
+  const contacts = useDb((d) => d.contacts);
+  const jobs = useDb((d) => d.jobs);
+  const notes = useDb((d) => d.notes);
+  const docs = useDb((d) => d.documents);
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -158,16 +175,24 @@ function GlobalSearch() {
       .map((x) => ({ id: x.id, group: 'Müşteriler', title: x.companyName, sub: `${x.contactName} · ${x.city}`, to: `/customers/${x.id}` })) : [];
     const l = can('leads.view') ? leads.filter((x) => matches(q, x.companyName, x.contactName, x.email, x.city)).slice(0, 5)
       .map((x) => ({ id: x.id, group: 'Potansiyel Müşteriler', title: x.companyName, sub: `${x.contactName} · ${x.city}`, to: `/leads/${x.id}` })) : [];
-    return [...c, ...l];
+    const p = can('contacts.view') ? contacts.filter((x) => matches(q, x.firstName, x.lastName, `${x.firstName} ${x.lastName}`, x.email, x.phone, ...x.employments.map((e) => e.companyName))).slice(0, 5)
+      .map((x) => { const cur = x.employments.find((e) => e.current); return { id: x.id, group: 'Kişiler', title: `${x.firstName} ${x.lastName}`.trim(), sub: cur ? `${cur.title ? cur.title + ' · ' : ''}${cur.companyName}` : x.email ?? '', to: `/contacts/${x.id}` }; }) : [];
+    const j = can('jobs.view') ? jobs.filter((x) => matches(q, x.code, x.title, x.type, ...Object.values(x.fields))).slice(0, 4)
+      .map((x) => ({ id: x.id, group: 'İşler', title: x.title, sub: `${x.code} · ${x.type}`, to: `/jobs/${x.id}` })) : [];
+    const dd = can('documents.view') ? docs.filter((x) => matches(q, x.number, x.title, x.partyName)).slice(0, 4)
+      .map((x) => ({ id: x.id, group: 'Teklif & Sözleşme', title: `${x.number} · ${x.title}`, sub: x.partyName, to: `/documents/${x.id}` })) : [];
+    const n = can('notes.view') ? notes.filter((x) => matches(q, x.title, x.category, x.body, ...x.tags)).slice(0, 4)
+      .map((x) => ({ id: x.id, group: 'Çalışma Notları', title: x.title, sub: x.category, to: `/notes?id=${x.id}` })) : [];
+    return [...c, ...l, ...p, ...j, ...dd, ...n];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, customers, leads]);
+  }, [q, customers, leads, contacts, jobs, notes, docs]);
 
   const go = (to: string) => { navigate(to); setOpen(false); setQ(''); inputRef.current?.blur(); };
 
   return (
     <div className="topbar__search" ref={ref}>
       <Search size={16} />
-      <input ref={inputRef} className="input" placeholder="Firma, yetkili, vergi no ara…" value={q}
+      <input ref={inputRef} className="input" placeholder="Firma, kişi, iş, not ara…" value={q}
         onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(0); }}
         onFocus={() => setOpen(true)}
         onKeyDown={(e) => {
@@ -208,6 +233,8 @@ function NotificationBell() {
   const payments = useDb((d) => d.payments);
   const customers = useDb((d) => d.customers);
   const tasks = useDb((d) => d.tasks);
+  const events = useDb((d) => d.events);
+  const jobs = useDb((d) => d.jobs);
 
   const items = useMemo(() => {
     const cust = new Map(customers.map((c) => [c.id, c.companyName]));
@@ -221,9 +248,14 @@ function NotificationBell() {
     }
     tasks.filter((t) => !t.done && t.assigneeId === user?.id && t.dueDate <= addDays(T, 1)).slice(0, 4).forEach((t) =>
       out.push({ key: t.id, tone: 'var(--primary)', title: t.title, sub: `Görev · ${relativeDays(t.dueDate)}`, to: '/tasks' }));
+    events.filter((e) => !e.done && e.userIds.includes(user?.id ?? '') && e.date >= T && e.date <= addDays(T, 1))
+      .sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? ''))).slice(0, 5).forEach((e) =>
+        out.push({ key: e.id, tone: 'var(--purple, #7c3aed)', title: e.title, sub: `Takvim · ${e.date === T ? 'Bugün' : 'Yarın'}${e.time ? ` ${e.time}` : ''}`, to: `/calendar?view=agenda&date=${e.date}` }));
+    jobs.filter((j) => !['done', 'cancelled'].includes(j.status)).forEach((j) => j.steps.filter((s) => !s.done && s.assigneeId === user?.id && s.dueDate && s.dueDate <= addDays(T, 2)).slice(0, 2).forEach((s) =>
+      out.push({ key: `${j.id}${s.id}`, tone: 'var(--info)', title: `${j.title}: ${s.title}`, sub: `İş adımı · ${relativeDays(s.dueDate!)}`, to: `/jobs/${j.id}` })));
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [payments, customers, tasks, user?.id, daysAhead]);
+  }, [payments, customers, tasks, events, jobs, user?.id, daysAhead]);
 
   return (
     <div style={{ position: 'relative' }} ref={ref}>

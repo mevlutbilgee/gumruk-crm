@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { listHref } from '@/lib/hooks';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Award, Building2, Package, Save, UserRound } from 'lucide-react';
+import { Award, Building2, MapPinned, Package, Save, UserRound } from 'lucide-react';
+import { DictateTextarea, LocationField, MoodPicker, SocialFields } from '@/components/Extras';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { CERTIFICATES, CITIES, SECTORS } from '@/lib/constants';
 import { listPriceFor, today, uid } from '@/lib/utils';
@@ -125,6 +126,15 @@ export default function CustomerForm() {
         </div>
 
         <div className="form-section">
+          <div className="form-section__title"><MapPinned size={16} /> Konum & Sosyal Medya</div>
+          <div className="form-section__desc">Haritada göstermek ve rota planlamak için konum; firmanın sosyal medya hesapları. Google Haritalar bağlantısını yapıştırabilir veya ziyaretteyken “Buradayım” ile anlık konumu kaydedebilirsiniz.</div>
+          <div className="form-grid-3">
+            <Field label="Konum" className="span-3"><LocationField value={form.location} onChange={(g) => set('location', g)} /></Field>
+            <SocialFields value={form.social} onChange={(v) => set('social', v)} />
+          </div>
+        </div>
+
+        <div className="form-section">
           <div className="form-section__title"><UserRound size={16} /> Yetkili Kişi & Hesap</div>
           <div className="form-section__desc">Birincil iletişim kişisi ve müşteriden sorumlu temsilci.</div>
           <div className="form-grid-3">
@@ -156,6 +166,7 @@ export default function CustomerForm() {
                 {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>
             </Field>
+            <Field label="İlgili kişinin tutumu" hint="Son görüşmedeki genel izlenim" ><MoodPicker value={form.mood} onChange={(m) => set('mood', m)} /></Field>
             <Field label="Etiketler" hint="Virgülle ayırın: VIP, Yoğun Hacim" className="span-2">
               <input className="input" value={form.tags} onChange={(e) => set('tags', e.target.value)} />
             </Field>
@@ -177,7 +188,7 @@ export default function CustomerForm() {
 
         <div className="form-section">
           <Field label="Notlar">
-            <textarea className="textarea" value={form.notes ?? ''} onChange={(e) => set('notes', e.target.value)} placeholder="Müşteriye dair önemli notlar…" />
+            <DictateTextarea value={form.notes ?? ''} onChange={(v) => set('notes', v)} placeholder="Müşteriye dair önemli notlar…" />
           </Field>
         </div>
       </div>

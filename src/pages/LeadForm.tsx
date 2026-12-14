@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { listHref } from '@/lib/hooks';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Award, Building2, ClipboardCheck, Package, PhoneCall, Save, TrendingUp } from 'lucide-react';
+import { Award, Building2, ClipboardCheck, MapPinned, Package, PhoneCall, Save, TrendingUp } from 'lucide-react';
+import { DictateTextarea, LocationField, MoodPicker, SocialFields } from '@/components/Extras';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { CERTIFICATES, CITIES, LEAD_FOLLOW_STATUSES, LEAD_PLANNING, LEAD_QUESTIONS, LEAD_SOURCES, LEAD_STAGES, SECTORS, STAGE_MAP } from '@/lib/constants';
 import { addDays, today } from '@/lib/utils';
@@ -41,6 +42,7 @@ export default function LeadForm() {
     const saved = actions.saveLead({
       ...form, id: existing?.id,
       leadCode: opt(form.leadCode), district: opt(form.district), followStatus: opt(form.followStatus), planning: opt(form.planning),
+      address: opt(form.address), website: opt(form.website),
       reference: opt(form.reference), lastContactDate: opt(form.lastContactDate), lastMeetingDate: opt(form.lastMeetingDate),
       tags: form.tags.split(',').map((t) => t.trim()).filter(Boolean),
       interests: lines.map((l) => ({ packageId: l.packageId, billingCycle: l.billingCycle, discountType: l.discountType, discountValue: l.discountValue || 0 })),
@@ -82,7 +84,9 @@ export default function LeadForm() {
                 {CITIES.map((c) => <option key={c}>{c}</option>)}
               </select>
             </Field>
-            <Field label="İlçe"><input className="input" value={form.district ?? ''} onChange={(e) => set('district', e.target.value)} /></Field>
+            <Field label="İlçe"><input className="input" value={form.district ?? ''} onChange={(e) => set('district', e.target.value)} placeholder="Örn. Çiğli" /></Field>
+            <Field label="Adres" className="span-2"><input className="input" value={form.address ?? ''} onChange={(e) => set('address', e.target.value)} placeholder="Mahalle, cadde, no" /></Field>
+            <Field label="Web sitesi"><input className="input" value={form.website ?? ''} onChange={(e) => set('website', e.target.value)} placeholder="www.firma.com.tr" /></Field>
             <Field label="İlgili kişi"><input className="input" value={form.contactName} onChange={(e) => set('contactName', e.target.value)} /></Field>
             <Field label="Ünvan"><input className="input" value={form.contactTitle ?? ''} onChange={(e) => set('contactTitle', e.target.value)} /></Field>
             <Field label="Telefon"><input className="input" value={form.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
@@ -90,12 +94,22 @@ export default function LeadForm() {
               <input className="input" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
               <label className="check" style={{ marginTop: 6, fontSize: 12.5 }}><input type="checkbox" checked={!!form.emailOptOut} onChange={(e) => set('emailOptOut', e.target.checked)} /> Toplu bilgilendirme e-postası almak istemiyor</label>
             </Field>
+            <Field label="İlgili kişinin tutumu" hint="Son görüşmedeki genel izlenim" className="span-2"><MoodPicker value={form.mood} onChange={(m) => set('mood', m)} /></Field>
             <Field label="Referans kişi/kaynak"><input className="input" value={form.reference ?? ''} onChange={(e) => set('reference', e.target.value)} placeholder="Örn. Fuar, Ahmet Bey" /></Field>
             <Field label="Kaynak türü">
               <select className="select" value={form.source} onChange={(e) => set('source', e.target.value as LeadSource)}>
                 {Object.entries(LEAD_SOURCES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </Field>
+          </div>
+        </div>
+
+        <div className="form-section">
+          <div className="form-section__title"><MapPinned size={16} /> Konum & Sosyal Medya</div>
+          <div className="form-section__desc">Haritada göstermek ve rota planlamak için konum; firmanın sosyal medya hesapları. Google Haritalar bağlantısını yapıştırabilir veya ziyaretteyken “Buradayım” ile anlık konumu kaydedebilirsiniz.</div>
+          <div className="form-grid-3">
+            <Field label="Konum" className="span-3"><LocationField value={form.location} onChange={(g) => set('location', g)} /></Field>
+            <SocialFields value={form.social} onChange={(v) => set('social', v)} />
           </div>
         </div>
 
@@ -176,7 +190,7 @@ export default function LeadForm() {
         </div>
 
         <div className="form-section">
-          <Field label="Notlar"><textarea className="textarea" value={form.notes ?? ''} onChange={(e) => set('notes', e.target.value)} /></Field>
+          <Field label="Notlar"><DictateTextarea value={form.notes ?? ''} onChange={(v) => set('notes', v)} /></Field>
         </div>
       </div>
     </form>

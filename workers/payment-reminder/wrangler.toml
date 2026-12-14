@@ -11,7 +11,7 @@ crons = ["0 * * * *"]
 TIMEZONE = "Europe/Istanbul"
 MAIL_FROM = "GümrükCRM <bildirim@ornekgumruk.com>"
 # Toplu e-posta (POST /send) için panelin adresi
-ALLOWED_ORIGIN = "https://mevlutbilgee.github.io"
+ALLOWED_ORIGIN = "https://kahramanmurat.com,https://www.kahramanmurat.com,https://mevlutbilgee.github.io"
 
 # Gizli değerler (wrangler secret put ...):
 #   SUPABASE_URL

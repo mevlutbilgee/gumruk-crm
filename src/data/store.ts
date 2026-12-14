@@ -6,10 +6,13 @@
 // ---------------------------------------------------------------------------
 import { useRef, useSyncExternalStore } from 'react';
 import { DB_VERSION, createSeed, migrateV7, migrateV8 } from './seed';
+import { migrateV9 } from './seedModules';
 import type {
   Activity, AuditEntry, AutomationKind, Customer, Database, EmailAutomation, EmailCampaign, EmailLog, EmailTemplate, MessageAudience, Invoice, Lead, NotificationSettings, Payment, Permission, Receipt, Role,
-  ServicePackage, Task, User, CompanySettings,
+  ServicePackage, Task, User, CompanySettings, BusinessCard, CalendarEvent, Contact, DocTemplate, Employment, EntityRef, Job, JobComment, SalesDocument, StoredFile, WorkNote,
 } from './types';
+import { deleteBlobs } from '@/lib/fileStore';
+import { DOC_EMAIL_CSS, documentPrintHtml } from '@/lib/documents';
 import { addMonths, buildSchedule, today, uid } from '@/lib/utils';
 import { buildDigest } from '@/lib/digest';
 import { automationJobs, customerContext, makeHelpers, recipientsFor, renderTemplate, toEmailHtml, trimSent, validEmail } from '@/lib/messaging';
@@ -19,17 +22,22 @@ import { ADMIN_PASSWORD_HASH, hashPassword, sessionToken } from '@/lib/auth';
 const KEY = 'gumruk-crm-db';
 const SESSION_KEY = 'gumruk-crm-session';
 
+/** Eski sürüm veriyi güncel yapıya taşır; taşınamıyorsa null döner. */
+export function upgradeDatabase(db: Database): Database | null {
+  if (db.version === DB_VERSION) return db;
+  // v8: aday takip alanları + fatura/tahsilat (cari) kayıtları; mevcut veri korunur.
+  // v10: kişiler, takvim, notlar, dosyalar, teklif/sözleşme, kartvizit, iş takibi
+  if (db.version === 9) return migrateV9(db);
+  if (db.version === 8) return migrateV9(migrateV8(db));
+  if (db.version === 7) return migrateV9(migrateV8(migrateV7(db)));
+  // v6 ve öncesi: hizmet kataloğu değişti; demo verisi yeniden üretilir.
+  return null;
+}
+
 function load(): Database {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const db = JSON.parse(raw) as Database;
-      if (db.version === DB_VERSION) return db;
-      // v8: aday takip alanları + fatura/tahsilat (cari) kayıtları; mevcut veri korunur.
-      if (db.version === 8) return migrateV8(db);
-      if (db.version === 7) return migrateV8(migrateV7(db));
-      // v6 ve öncesi: hizmet kataloğu değişti; demo verisi yeniden üretilir.
-    }
+    if (raw) { const db = upgradeDatabase(JSON.parse(raw) as Database); if (db) return db; }
   } catch { /* yoksay */ }
   return createSeed();
 }
@@ -136,6 +144,62 @@ function regenerateSchedule(db: Database, c: Customer): Payment[] {
   return [...kept, ...fresh];
 }
 
+const sameRef = (a: EntityRef | undefined, b: EntityRef) => !!a && a.type === b.type && a.id === b.id;
+
+/** Silinen kayda bağlı modül verilerini temizler: kişiler firmadan ayrılır (firma adı kalır), dosyalar silinir. */
+function detachEntity(ref: EntityRef): (db: Database) => Database {
+  return (db) => {
+    const gone = db.files.filter((f) => sameRef(f.owner, ref));
+    if (gone.length) void deleteBlobs(gone.map((f) => f.id));
+    const unlink = (e: Employment): Employment => (e.entityType === ref.type && e.entityId === ref.id ? { ...e, entityType: undefined, entityId: undefined } : e);
+    return {
+      ...db,
+      contacts: db.contacts.map((c) => (c.employments.some((e) => e.entityType === ref.type && e.entityId === ref.id) ? { ...c, employments: c.employments.map(unlink) } : c)),
+      files: db.files.filter((f) => !sameRef(f.owner, ref)),
+      events: db.events.map((e) => (sameRef(e.related, ref) ? { ...e, related: undefined } : e)),
+      notes: db.notes.map((n) => (sameRef(n.related, ref) ? { ...n, related: undefined } : n)),
+      jobs: db.jobs.map((j) => (sameRef(j.related, ref) ? { ...j, related: undefined } : j)),
+      documents: db.documents.map((d) => (sameRef(d.related, ref) ? { ...d, related: undefined } : d)),
+    };
+  };
+}
+
+/** Bir kayda bağlı modül verilerini başka bir kayda taşır (aday → müşteri dönüşümü). */
+function relinkEntity(from: EntityRef, to: EntityRef): (db: Database) => Database {
+  const move = <T extends { related?: EntityRef }>(x: T): T => (sameRef(x.related, from) ? { ...x, related: to } : x);
+  return (db) => ({
+    ...db,
+    contacts: db.contacts.map((c) => ({
+      ...c, employments: c.employments.map((e) => (e.entityType === from.type && e.entityId === from.id ? { ...e, entityType: to.type as 'customer', entityId: to.id } : e)),
+    })),
+    files: db.files.map((f) => (sameRef(f.owner, from) ? { ...f, owner: to } : f)),
+    events: db.events.map(move), notes: db.notes.map(move), jobs: db.jobs.map(move), documents: db.documents.map(move),
+  });
+}
+
+type Coll = 'contacts' | 'events' | 'notes' | 'files' | 'docTemplates' | 'documents' | 'cards' | 'jobs';
+type Item<K extends Coll> = Database[K][number];
+
+/** Genel ekle/güncelle: yeni kayıtlar listenin başına eklenir. */
+function upsert<K extends Coll>(key: K, item: Item<K>): (db: Database) => Database {
+  return (db) => {
+    const list = db[key] as Item<K>[];
+    const exists = list.some((x) => x.id === item.id);
+    return { ...db, [key]: exists ? list.map((x) => (x.id === item.id ? item : x)) : [item, ...list] };
+  };
+}
+function removeFrom<K extends Coll>(key: K, id: string): (db: Database) => Database {
+  return (db) => ({ ...db, [key]: (db[key] as Item<K>[]).filter((x) => x.id !== id) });
+}
+
+/** Sıradaki belge/iş numarası: önek + yıl + sıra (örn. TKL-2026-0007) */
+function nextNumber(prefix: string, existing: string[], withYear = true): string {
+  const year = new Date().getFullYear();
+  const head = withYear ? `${prefix}-${year}-` : `${prefix}-`;
+  const max = existing.filter((n) => n.startsWith(head)).map((n) => parseInt(n.slice(head.length), 10) || 0).reduce((a, b) => Math.max(a, b), 0);
+  return `${head}${String(max + 1).padStart(4, '0')}`;
+}
+
 const EMAIL_LOG_MAX = 1000;
 let automationsRunning = false;
 
@@ -210,6 +274,7 @@ export const actions = {
         activities: db.activities.filter((a) => !(a.entityType === 'customer' && a.entityId === id)),
         tasks: db.tasks.filter((t) => !(t.relatedType === 'customer' && t.relatedId === id)),
       }),
+      detachEntity({ type: 'customer', id }),
       audit('delete', 'Müşteri', c?.companyName ?? id),
     ));
   },
@@ -247,6 +312,7 @@ export const actions = {
     const l = state.leads.find((x) => x.id === id);
     set(pipe(
       (db) => ({ ...db, leads: db.leads.filter((x) => x.id !== id), activities: db.activities.filter((a) => !(a.entityType === 'lead' && a.entityId === id)) }),
+      detachEntity({ type: 'lead', id }),
       audit('delete', 'Aday', l?.companyName ?? id),
     ));
   },
@@ -259,6 +325,7 @@ export const actions = {
       companyName: l.companyName, sector: l.sector, contactName: l.contactName, contactTitle: l.contactTitle,
       email: l.email, phone: l.phone, city: l.city, district: l.district, taxNumber: '', taxOffice: '', startDate: T, status: 'active',
       ownerId: l.ownerId, tags: l.tags, certificates: l.certificates ?? [], notes: l.notes,
+      address: l.address, website: l.website, mood: l.mood, social: l.social, location: l.location, emailOptOut: l.emailOptOut,
       subscriptions: l.interests.map((i) => {
         const pkg = state.packages.find((p) => p.id === i.packageId);
         return {
@@ -279,6 +346,8 @@ export const actions = {
             .map((a) => ({ ...a, id: uid('a_'), entityType: 'customer' as const, entityId: c.id })),
         ],
       }),
+      // Kişiler, dosyalar, etkinlikler, işler, teklifler ve notlar müşteriye taşınır
+      relinkEntity({ type: 'lead', id }, { type: 'customer', id: c.id }),
       audit('convert', 'Aday', `${l.companyName} müşteriye dönüştürüldü`),
     ));
     return c;
@@ -414,6 +483,17 @@ export const actions = {
   toggleTask(id: string) {
     set((db) => ({ ...db, tasks: db.tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)) }));
   },
+  toggleChecklistItem(taskId: string, itemId: string) {
+    set((db) => ({
+      ...db,
+      tasks: db.tasks.map((t) => {
+        if (t.id !== taskId || !t.checklist) return t;
+        const checklist = t.checklist.map((c) => (c.id === itemId ? { ...c, done: !c.done } : c));
+        // Tüm adımlar bitince görev de tamamlanır
+        return { ...checklist.length && checklist.every((c) => c.done) ? { ...t, done: true } : t, checklist };
+      }),
+    }));
+  },
   deleteTask(id: string) {
     set((db) => ({ ...db, tasks: db.tasks.filter((t) => t.id !== id) }));
   },
@@ -471,6 +551,207 @@ export const actions = {
   setRolePermissions(role: Role, perms: Permission[]) {
     if (role === 'admin') return; // admin her zaman tam yetkili
     set(pipe((db) => ({ ...db, rolePermissions: { ...db.rolePermissions, [role]: perms } }), audit('settings', 'Yetki', `${role} rol yetkileri güncellendi`)));
+  },
+
+
+  // ---- Kişiler ----
+  saveContact(input: Omit<Contact, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): Contact {
+    const exists = input.id ? state.contacts.find((x) => x.id === input.id) : undefined;
+    const c: Contact = exists ? { ...exists, ...input, id: exists.id, updatedAt: now() } : { ...input, id: uid('ct_'), createdAt: now(), updatedAt: now() };
+    set(pipe(upsert('contacts', c), audit(exists ? 'update' : 'create', 'Kişi', `${c.firstName} ${c.lastName}`.trim())));
+    return c;
+  },
+  deleteContact(id: string) {
+    const c = state.contacts.find((x) => x.id === id);
+    set(pipe(removeFrom('contacts', id), detachEntity({ type: 'contact', id }),
+      (db) => ({ ...db, cards: db.cards.map((k) => (k.contactId === id ? { ...k, contactId: undefined } : k)) }),
+      audit('delete', 'Kişi', c ? `${c.firstName} ${c.lastName}` : id)));
+  },
+  /** Kişi firma değiştirdi: mevcut görev(ler) bitiş tarihiyle kapatılır, yeni firma "güncel" olarak eklenir. */
+  changeEmployer(contactId: string, next: Omit<Employment, 'id' | 'current'>, endDate = today()) {
+    const c = state.contacts.find((x) => x.id === contactId);
+    if (!c) return;
+    const employments: Employment[] = [
+      { ...next, id: uid('em_'), current: true, startDate: next.startDate || endDate },
+      ...c.employments.map((e) => (e.current ? { ...e, current: false, endDate: e.endDate || endDate } : e)),
+    ];
+    set(pipe(upsert('contacts', { ...c, employments, updatedAt: now() }),
+      audit('update', 'Kişi', `${c.firstName} ${c.lastName} → ${next.companyName}`)));
+  },
+
+  // ---- Takvim ----
+  saveEvent(input: Omit<CalendarEvent, 'id' | 'createdAt' | 'createdBy'> & { id?: string }): CalendarEvent {
+    const exists = input.id ? state.events.find((x) => x.id === input.id) : undefined;
+    // Tarih/saat veya hatırlatma süresi değiştiyse hatırlatma yeniden gösterilsin
+    const reset = exists && (exists.date !== input.date || exists.time !== input.time || exists.remindBefore !== input.remindBefore);
+    const e: CalendarEvent = exists
+      ? { ...exists, ...input, id: exists.id, remindedFor: reset ? [] : exists.remindedFor }
+      : { ...input, id: uid('ev_'), createdAt: now(), createdBy: me() };
+    set(pipe(upsert('events', e), audit(exists ? 'update' : 'create', 'Takvim', e.title)));
+    return e;
+  },
+  deleteEvent(id: string) {
+    const e = state.events.find((x) => x.id === id);
+    set(pipe(removeFrom('events', id), audit('delete', 'Takvim', e?.title ?? id)));
+  },
+  toggleEvent(id: string) {
+    set((db) => ({ ...db, events: db.events.map((e) => (e.id === id ? { ...e, done: !e.done } : e)) }));
+  },
+  /** Hatırlatma bu kullanıcıya gösterildi olarak işaretlenir (görev veya etkinlik). */
+  markReminded(kind: 'event' | 'task', id: string, userId: string) {
+    if (kind === 'event') set((db) => ({ ...db, events: db.events.map((e) => (e.id === id ? { ...e, remindedFor: [...new Set([...(e.remindedFor ?? []), userId])] } : e)) }));
+    else set((db) => ({ ...db, tasks: db.tasks.map((t) => (t.id === id ? { ...t, remindAt: undefined } : t)) }));
+  },
+
+  // ---- Çalışma notları ----
+  saveNote(input: Omit<WorkNote, 'id' | 'createdAt' | 'updatedAt' | 'createdBy'> & { id?: string }): WorkNote {
+    const exists = input.id ? state.notes.find((x) => x.id === input.id) : undefined;
+    const n: WorkNote = exists ? { ...exists, ...input, id: exists.id, updatedBy: me(), updatedAt: now() } : { ...input, id: uid('n_'), createdBy: me(), createdAt: now(), updatedAt: now() };
+    set(pipe(upsert('notes', n), audit(exists ? 'update' : 'create', 'Çalışma notu', n.title)));
+    return n;
+  },
+  deleteNote(id: string) {
+    const n = state.notes.find((x) => x.id === id);
+    set(pipe(removeFrom('notes', id), detachEntity({ type: 'note', id }), audit('delete', 'Çalışma notu', n?.title ?? id)));
+  },
+  saveLists(lists: Database['lists']) {
+    set(pipe((db) => ({ ...db, lists }), audit('settings', 'Listeler', 'İş türleri / not kategorileri güncellendi')));
+  },
+
+  // ---- Dosyalar (içerik fileStore'da) ----
+  addFiles(files: StoredFile[]) {
+    if (!files.length) return;
+    set(pipe((db) => ({ ...db, files: [...files, ...db.files] }), audit('create', 'Dosya', files.length === 1 ? files[0].name : `${files.length} dosya yüklendi`)));
+  },
+  updateFile(id: string, patch: Partial<Pick<StoredFile, 'name' | 'description' | 'folder'>>) {
+    set((db) => ({ ...db, files: db.files.map((f) => (f.id === id ? { ...f, ...patch } : f)) }));
+  },
+  deleteFile(id: string) {
+    const f = state.files.find((x) => x.id === id);
+    void deleteBlobs([id]);
+    set(pipe(removeFrom('files', id),
+      (db) => ({ ...db, cards: db.cards.map((k) => (k.fileIds.includes(id) ? { ...k, fileIds: k.fileIds.filter((x) => x !== id) } : k)) }),
+      audit('delete', 'Dosya', f?.name ?? id)));
+  },
+
+  // ---- Teklif & sözleşme ----
+  saveDocTemplate(input: Omit<DocTemplate, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): DocTemplate {
+    const exists = input.id ? state.docTemplates.find((x) => x.id === input.id) : undefined;
+    const t: DocTemplate = exists ? { ...exists, ...input, id: exists.id, updatedAt: now() } : { ...input, id: uid('dt_'), createdAt: now(), updatedAt: now() };
+    set(pipe(upsert('docTemplates', t), audit(exists ? 'update' : 'create', 'Belge şablonu', t.name)));
+    return t;
+  },
+  deleteDocTemplate(id: string) {
+    const t = state.docTemplates.find((x) => x.id === id);
+    set(pipe(removeFrom('docTemplates', id), audit('delete', 'Belge şablonu', t?.name ?? id)));
+  },
+  saveDocument(input: Omit<SalesDocument, 'id' | 'createdAt' | 'updatedAt' | 'number'> & { id?: string; number?: string }): SalesDocument {
+    const exists = input.id ? state.documents.find((x) => x.id === input.id) : undefined;
+    const prefix = input.kind === 'proposal' ? 'TKL' : 'SZL';
+    const d: SalesDocument = exists
+      ? { ...exists, ...input, id: exists.id, number: exists.number, updatedAt: now() }
+      : { ...input, id: uid('doc_'), number: input.number || nextNumber(prefix, state.documents.map((x) => x.number)), createdAt: now(), updatedAt: now() };
+    const label = d.kind === 'proposal' ? 'Teklif' : 'Sözleşme';
+    set(pipe(upsert('documents', d), audit(exists ? 'update' : 'create', label, `${d.number} · ${d.partyName}`)));
+    return d;
+  },
+  setDocumentStatus(id: string, status: SalesDocument['status']) {
+    const d = state.documents.find((x) => x.id === id);
+    if (!d) return;
+    const label = d.kind === 'proposal' ? 'Teklif' : 'Sözleşme';
+    const statusText: Record<SalesDocument['status'], string> = { draft: 'taslağa alındı', sent: 'gönderildi', accepted: 'kabul edildi', rejected: 'reddedildi', signed: 'imzalandı', cancelled: 'iptal edildi', expired: 'süresi doldu' };
+    const act = d.related && (d.related.type === 'customer' || d.related.type === 'lead')
+      ? [{ id: uid('a_'), entityType: d.related.type, entityId: d.related.id, type: 'note' as const, content: `${label} ${d.number} ${statusText[status]}.`, userId: me(), createdAt: now() }]
+      : [];
+    set(pipe(
+      (db) => ({ ...db, documents: db.documents.map((x) => (x.id === id ? { ...x, status, sentAt: status === 'sent' ? now() : x.sentAt, updatedAt: now() } : x)), activities: [...act, ...db.activities] }),
+      audit('update', label, `${d.number} ${statusText[status]}`),
+    ));
+  },
+  /** Belgeyi e-posta gövdesinde gönderir (canlıda Worker üzerinden), kayda ve aktiviteye işler. */
+  async sendDocumentEmail(id: string, to: string, message: string): Promise<{ ok: boolean; error?: string }> {
+    const d = state.documents.find((x) => x.id === id);
+    if (!d) return { ok: false, error: 'Belge bulunamadı' };
+    const label = d.kind === 'proposal' ? 'Teklif' : 'Sözleşme';
+    const subject = `${label} ${d.number} · ${d.title}`;
+    const html = `<!doctype html><html><head><meta charset="utf-8"><style>${DOC_EMAIL_CSS}</style></head><body style="background:#f1f5f9;padding:20px 10px">
+<div style="max-width:760px;margin:auto"><div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#0f172a;margin-bottom:16px;white-space:pre-wrap">${message.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>
+<div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:24px">${documentPrintHtml(d, state.company)}</div></div></body></html>`;
+    const [r] = await deliver([{ to, subject, html, text: `${message}\n\n${d.body}`, replyTo: state.company.email }]);
+    set(pipe(
+      (db) => ({ ...db, emails: [{ id: uid('e_'), to: [to], subject, html, kind: 'campaign' as const, status: r.simulated ? 'simulated' as const : r.ok ? 'sent' as const : 'failed' as const, error: r.error, createdAt: now() }, ...db.emails].slice(0, EMAIL_LOG_MAX) }),
+      audit('email', label, `${d.number} → ${to}`),
+    ));
+    if (r.ok && (d.status === 'draft')) actions.setDocumentStatus(id, 'sent');
+    else if (r.ok && d.related && (d.related.type === 'customer' || d.related.type === 'lead')) {
+      actions.addActivity({ entityType: d.related.type, entityId: d.related.id, type: 'email', content: `${label} ${d.number} e-postayla gönderildi (${to}).` });
+    }
+    return r.ok ? { ok: true } : { ok: false, error: r.error };
+  },
+  deleteDocument(id: string) {
+    const d = state.documents.find((x) => x.id === id);
+    set(pipe(removeFrom('documents', id), audit('delete', d?.kind === 'contract' ? 'Sözleşme' : 'Teklif', d?.number ?? id)));
+  },
+
+  // ---- Kartvizitler ----
+  saveCard(input: Omit<BusinessCard, 'id' | 'createdAt' | 'createdBy'> & { id?: string }): BusinessCard {
+    const exists = input.id ? state.cards.find((x) => x.id === input.id) : undefined;
+    const k: BusinessCard = exists ? { ...exists, ...input, id: exists.id } : { ...input, id: uid('bc_'), createdBy: me(), createdAt: now() };
+    set(pipe(upsert('cards', k), audit(exists ? 'update' : 'create', 'Kartvizit', k.fullName || k.company || 'Kartvizit')));
+    return k;
+  },
+  deleteCard(id: string, withFiles = true) {
+    const k = state.cards.find((x) => x.id === id);
+    if (k && withFiles) void deleteBlobs(k.fileIds);
+    set(pipe(removeFrom('cards', id),
+      (db) => (k && withFiles ? { ...db, files: db.files.filter((f) => !k.fileIds.includes(f.id)) } : db),
+      audit('delete', 'Kartvizit', k?.fullName ?? id)));
+  },
+
+  // ---- İş takibi ----
+  saveJob(input: Omit<Job, 'id' | 'createdAt' | 'updatedAt' | 'createdBy' | 'code'> & { id?: string; code?: string }): Job {
+    const exists = input.id ? state.jobs.find((x) => x.id === input.id) : undefined;
+    const j: Job = exists
+      ? { ...exists, ...input, id: exists.id, code: exists.code, updatedAt: now() }
+      : { ...input, id: uid('job_'), code: input.code || nextNumber('İŞ', state.jobs.map((x) => x.code), false), createdBy: me(), createdAt: now(), updatedAt: now() };
+    set(pipe(upsert('jobs', j), audit(exists ? 'update' : 'create', 'İş', `${j.code} · ${j.title}`)));
+    return j;
+  },
+  deleteJob(id: string) {
+    const j = state.jobs.find((x) => x.id === id);
+    set(pipe(removeFrom('jobs', id), detachEntity({ type: 'job', id }), audit('delete', 'İş', j ? `${j.code} · ${j.title}` : id)));
+  },
+  toggleJobStep(jobId: string, stepId: string) {
+    set((db) => ({
+      ...db,
+      jobs: db.jobs.map((j) => (j.id !== jobId ? j : {
+        ...j, updatedAt: now(),
+        steps: j.steps.map((s) => (s.id === stepId ? { ...s, done: !s.done, doneAt: !s.done ? now() : undefined } : s)),
+      })),
+    }));
+  },
+  addJobComment(jobId: string, text: string) {
+    const c: JobComment = { id: uid('jc_'), userId: me(), text, createdAt: now() };
+    set((db) => ({ ...db, jobs: db.jobs.map((j) => (j.id === jobId ? { ...j, comments: [...j.comments, c], updatedAt: now() } : j)) }));
+  },
+  deleteJobComment(jobId: string, commentId: string) {
+    set((db) => ({ ...db, jobs: db.jobs.map((j) => (j.id === jobId ? { ...j, comments: j.comments.filter((c) => c.id !== commentId) } : j)) }));
+  },
+
+  /** Kişiye özel yetki. `undefined` verilirse kullanıcı yeniden rol yetkilerini kullanır. */
+  setUserPermissions(userId: string, perms: Permission[] | undefined) {
+    const u = state.users.find((x) => x.id === userId);
+    if (!u || u.role === 'admin') return;
+    set(pipe(
+      (db) => ({ ...db, users: db.users.map((x) => (x.id === userId ? { ...x, permissions: perms } : x)) }),
+      audit('settings', 'Yetki', `${u.name} için ${perms ? 'kişiye özel yetkiler tanımlandı' : 'rol yetkilerine dönüldü'}`),
+    ));
+  },
+  /** Yedekten geri yükleme (dosya içerikleri ayrıca fileStore'a yazılır). */
+  restoreDatabase(db: Database) {
+    state = db;
+    persist();
+    listeners.forEach((l) => l());
   },
 
   // ---- Ayarlar & Bildirimler ----
@@ -615,7 +896,8 @@ export const actions = {
 export function usePermissions() {
   const user = useSessionUser();
   const perms = useDb((d) => d.rolePermissions);
-  const list = user ? (user.role === 'admin' ? null : perms[user.role] ?? []) : [];
+  // Yönetici her şeye yetkili; kişiye özel yetki tanımlıysa rol yetkileri yerine o kullanılır
+  const list = user ? (user.role === 'admin' ? null : user.permissions ?? perms[user.role] ?? []) : [];
   return {
     user,
     can: (p: Permission) => (list === null ? true : list.includes(p)),

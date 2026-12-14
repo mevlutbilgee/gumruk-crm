@@ -2,7 +2,10 @@ import { useMemo, useState } from 'react';
 import { ContactActions, PhoneWithWhatsApp } from '@/components/Contact';
 import { listHref } from '@/lib/hooks';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Globe, Mail, MapPin, Pencil, Send, Trash2 } from 'lucide-react';
+import { Globe, Mail, MapPin, Navigation, Pencil, Send, Trash2 } from 'lucide-react';
+import { mapsUrl, MoodBadge, SocialButtons } from '@/components/Extras';
+import FileManager from '@/components/FileManager';
+import { CompanyContacts, RelatedDocuments, RelatedEvents, RelatedJobs } from '@/components/RelatedPanels';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { CUSTOMER_STATUS, CYCLE_LABELS } from '@/lib/constants';
 import { cx, fmtDate, fmtMoney, isOverdue, monthlyValue, subscriptionNet, today } from '@/lib/utils';
@@ -13,7 +16,7 @@ import TaskList from '@/components/TaskList';
 import AccountStatement from '@/components/AccountStatement';
 import { useAccounts } from './Finance';
 
-type Tab = 'overview' | 'account' | 'payments' | 'activity' | 'tasks';
+type Tab = 'overview' | 'contacts' | 'account' | 'payments' | 'activity' | 'tasks' | 'jobs' | 'docs' | 'calendar' | 'files';
 
 export default function CustomerDetail() {
   const { id } = useParams();
@@ -27,6 +30,13 @@ export default function CustomerDetail() {
   const packages = useDb((d) => d.packages);
   const users = useDb((d) => d.users);
   const activityCount = useDb((d) => d.activities.filter((a) => a.entityType === 'customer' && a.entityId === id).length);
+  const counts = useDb((d) => ({
+    contacts: d.contacts.filter((c) => c.employments.some((e) => e.current && e.entityType === 'customer' && e.entityId === id)).length,
+    jobs: d.jobs.filter((j) => j.related?.type === 'customer' && j.related.id === id && !['done', 'cancelled'].includes(j.status)).length,
+    docs: d.documents.filter((x) => x.related?.type === 'customer' && x.related.id === id).length,
+    events: d.events.filter((x) => x.related?.type === 'customer' && x.related.id === id && !x.done && x.date >= today()).length,
+    files: d.files.filter((f) => f.owner?.type === 'customer' && f.owner.id === id).length,
+  }));
   const [tab, setTab] = useState<Tab>('overview');
   const [asOf, setAsOf] = useState(today());
   const accounts = useAccounts(asOf);
@@ -66,8 +76,11 @@ export default function CustomerDetail() {
               <span><MapPin size={14} /> {c.city}{c.district ? ` / ${c.district}` : ''}</span>
               {c.email && <span><Mail size={14} /> <a href={`mailto:${c.email}`}>{c.email}</a></span>}
               {c.phone && <PhoneWithWhatsApp phone={c.phone} />}
-              {c.website && <span><Globe size={14} /> {c.website}</span>}
+              {c.website && <span><Globe size={14} /> <a href={/^https?:/.test(c.website) ? c.website : `https://${c.website}`} target="_blank" rel="noopener noreferrer">{c.website}</a></span>}
+              {mapsUrl(c) && <span><Navigation size={14} /> <a href={mapsUrl(c)!} target="_blank" rel="noopener noreferrer">Haritada aç</a></span>}
+              {c.mood && <span>Tutum: <MoodBadge mood={c.mood} withLabel /></span>}
             </div>
+            <SocialButtons social={c.social} />
           </div>
           <ContactActions phone={c.phone} email={c.email} />
           <div className="row profile__actions">
@@ -87,7 +100,18 @@ export default function CustomerDetail() {
       </div>
 
       <div className="tabs">
-        {([['overview', 'Genel Bakış'], ...(can('payments.view') ? [['account', 'Cari Hesap', (account?.invoices.length ?? 0) + (account?.receipts.length ?? 0)] as const] : []), ['payments', 'Ödeme Planı', payments.length], ['activity', 'Aktiviteler', activityCount], ['tasks', 'Görevler', tasks.filter((t) => !t.done).length]] as const).map(([k, l, n]) => (
+        {([
+          ['overview', 'Genel Bakış'],
+          ...(can('contacts.view') ? [['contacts', 'Çalışanlar', counts.contacts] as const] : []),
+          ['tasks', 'Yapılacaklar', tasks.filter((t) => !t.done).length],
+          ['activity', 'Aktiviteler', activityCount],
+          ...(can('calendar.view') ? [['calendar', 'Takvim', counts.events] as const] : []),
+          ...(can('jobs.view') ? [['jobs', 'İşler', counts.jobs] as const] : []),
+          ...(can('documents.view') ? [['docs', 'Teklif & Sözleşme', counts.docs] as const] : []),
+          ...(can('files.view') ? [['files', 'Dosyalar', counts.files] as const] : []),
+          ...(can('payments.view') ? [['account', 'Cari Hesap', (account?.invoices.length ?? 0) + (account?.receipts.length ?? 0)] as const] : []),
+          ['payments', 'Ödeme Planı', payments.length],
+        ] as const).map(([k, l, n]) => (
           <button key={k} className={cx('tab', tab === k && 'active')} onClick={() => setTab(k)}>{l}{n !== undefined && <span className="count">{n}</span>}</button>
         ))}
       </div>
@@ -143,6 +167,11 @@ export default function CustomerDetail() {
       {tab === 'payments' && <div className="card"><PaymentsTable rows={payments} showCustomer={false} /></div>}
       {tab === 'activity' && <ActivityFeed entityType="customer" entityId={c.id} canEdit={can('customers.edit')} />}
       {tab === 'tasks' && <div className="card"><TaskList tasks={tasks} relatedType="customer" relatedId={c.id} /></div>}
+      {tab === 'contacts' && <CompanyContacts company={{ ref: { type: 'customer', id: c.id }, name: c.companyName }} />}
+      {tab === 'calendar' && <RelatedEvents related={{ type: 'customer', id: c.id }} />}
+      {tab === 'jobs' && <RelatedJobs related={{ type: 'customer', id: c.id }} />}
+      {tab === 'docs' && <RelatedDocuments related={{ type: 'customer', id: c.id }} />}
+      {tab === 'files' && <FileManager owner={{ type: 'customer', id: c.id }} />}
     </>
   );
 }

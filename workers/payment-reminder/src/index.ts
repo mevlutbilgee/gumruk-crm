@@ -13,7 +13,7 @@ export interface Env {
   TIMEZONE: string;
   /** Manuel tetikleme için ayrı bir gizli anahtar */
   RUN_TOKEN?: string;
-  /** Panelin adresi (CORS), örn. https://mevlutbilgee.github.io */
+  /** Panelin adres(ler)i (CORS), virgülle ayrılır; örn. https://kahramanmurat.com */
   ALLOWED_ORIGIN?: string;
 }
 
@@ -25,9 +25,13 @@ export interface Env {
 // ---------------------------------------------------------------------------
 interface OutMsg { to: string; subject: string; html: string; text?: string; replyTo?: string }
 
-function cors(env: Env, res: Response) {
+function cors(env: Env, req: Request, res: Response) {
   const h = new Headers(res.headers);
-  h.set('Access-Control-Allow-Origin', env.ALLOWED_ORIGIN ?? '*');
+  // ALLOWED_ORIGIN virgülle ayrılmış birden çok adres olabilir
+  const allowed = (env.ALLOWED_ORIGIN ?? '*').split(',').map((o) => o.trim()).filter(Boolean);
+  const origin = req.headers.get('Origin') ?? '';
+  h.set('Access-Control-Allow-Origin', allowed.includes('*') ? '*' : allowed.includes(origin) ? origin : allowed[0]);
+  h.set('Vary', 'Origin');
   h.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
   h.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
   return new Response(res.body, { status: res.status, headers: h });
@@ -160,8 +164,8 @@ export default {
   async fetch(req: Request, env: Env) {
     const url = new URL(req.url);
     if (url.pathname === '/send') {
-      if (req.method === 'OPTIONS') return cors(env, new Response(null, { status: 204 }));
-      if (req.method === 'POST') return cors(env, await handleSend(env, req).catch((e) => Response.json({ error: String(e) }, { status: 500 })));
+      if (req.method === 'OPTIONS') return cors(env, req, new Response(null, { status: 204 }));
+      if (req.method === 'POST') return cors(env, req, await handleSend(env, req).catch((e) => Response.json({ error: String(e) }, { status: 500 })));
     }
     if (req.method === 'POST' && url.pathname === '/run') {
       if (!env.RUN_TOKEN || req.headers.get('Authorization') !== `Bearer ${env.RUN_TOKEN}`) return new Response('Unauthorized', { status: 401 });
