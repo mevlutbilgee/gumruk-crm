@@ -1,0 +1,22 @@
+# Apache (cPanel/paylaşımlı hosting): dist/ içeriği sunucuda /crm klasörüne yüklenir.
+# Var olmayan her yol uygulamaya (index.html) yönlendirilir; böylece
+# /crm/customers/123 gibi derin bağlantılar sayfa yenilense de açılır.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /crm/
+  RewriteRule ^index\.html$ - [L]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule . /crm/index.html [L]
+</IfModule>
+
+# index.html önbelleğe alınmaz (yeni sürüm hemen gelsin); assets/ dosyaları
+# içerik özetli adlarla geldiği için uzun süre önbelleklenebilir.
+<IfModule mod_headers.c>
+  <FilesMatch "index\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  <FilesMatch "\.(js|css|svg|woff2?)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>
