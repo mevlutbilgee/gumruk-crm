@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Camera, IdCard, ImagePlus, Pencil, ScanText, Search, Trash2, UserCheck, UserPlus } from 'lucide-react';
-import { actions, useDb, usePermissions } from '@/data/store';
+import { actions, getDb, useDb, usePermissions } from '@/data/store';
+import { findLinkedContact } from '@/lib/contactSync';
 import type { BusinessCard, EntityRef } from '@/data/types';
 import { parseCardScan, recognizeCard, type ParsedCard } from '@/lib/cardOcr';
 import { getBlob } from '@/lib/fileStore';
@@ -91,15 +92,25 @@ function ScanModal({ open, onClose, card }: { open: boolean; onClose: () => void
         companyName: f.company.trim(), sector: '', contactName: f.fullName.trim(), contactTitle: f.title.trim() || undefined, email: f.email.trim(), phone: f.phone.trim() || f.phone2.trim(),
         city: '', address: f.address.trim() || undefined, website: f.website.trim() || undefined, source: 'fair', stage: 'new', probability: 10, interests: [], ownerId: user.id, tags: ['Kartvizit'], certificates: [],
         followStatus: 'Takipte', lastContactDate: today(),
-      });
+      }, { syncContact: false });
       ref = { type: 'lead', id: lead.id }; companyName = lead.companyName;
     }
     const { firstName, lastName } = splitName(f.fullName.trim() || f.company.trim());
-    const contact = actions.saveContact({
-      firstName, lastName, kind: companyName ? 'employee' : 'other', email: f.email.trim() || undefined, phone: f.phone.trim() || undefined, phone2: f.phone2.trim() || undefined,
-      address: f.address.trim() || undefined, employments: companyName ? [{ id: `em_${Date.now().toString(36)}`, entityType: ref?.type, entityId: ref?.id, companyName, title: f.title.trim() || undefined, startDate: today(), current: true }] : [],
-      tags: ['Kartvizit'], notes: notes.trim() || undefined, ownerId: user.id, cardId: saved.id,
-    });
+    // Firmanın yetkilisi olarak zaten Kişiler'deyse yeni kişi açmak yerine o kişi güncellenir
+    const prev = ref && f.fullName.trim() ? findLinkedContact(getDb(), ref.type, ref.id, f.fullName.trim()) : undefined;
+    const v = (x: string) => x.trim() || undefined;
+    const contact = prev
+      ? actions.saveContact({
+        ...prev, email: v(f.email) ?? prev.email, phone: v(f.phone) ?? prev.phone, phone2: v(f.phone2) ?? prev.phone2, address: v(f.address) ?? prev.address,
+        employments: prev.employments.map((e) => (e.entityType === ref?.type && e.entityId === ref?.id ? { ...e, title: v(f.title) ?? e.title } : e)),
+        tags: prev.tags.includes('Kartvizit') ? prev.tags : [...prev.tags, 'Kartvizit'],
+        notes: [prev.notes, v(notes)].filter(Boolean).join('\n') || undefined, cardId: saved.id,
+      })
+      : actions.saveContact({
+        firstName, lastName, kind: companyName ? 'employee' : 'other', email: v(f.email), phone: v(f.phone), phone2: v(f.phone2),
+        address: v(f.address), employments: companyName ? [{ id: `em_${Date.now().toString(36)}`, entityType: ref?.type, entityId: ref?.id, companyName, title: v(f.title), startDate: today(), current: true }] : [],
+        tags: ['Kartvizit'], notes: v(notes), ownerId: user.id, cardId: saved.id,
+      });
     actions.saveCard({ ...saved, contactId: contact.id });
     // Kartvizit görüntüsü kişinin dosyalarında da görünsün
     fileIds.forEach((id) => actions.updateFile(id, { folder: 'card' }));

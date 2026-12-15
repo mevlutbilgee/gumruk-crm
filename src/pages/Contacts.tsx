@@ -5,6 +5,7 @@ import { ArrowRightLeft, Briefcase, Building2, Cake, Contact as ContactIcon, Dow
 import { actions, useDb, usePermissions } from '@/data/store';
 import type { Contact, Employment } from '@/data/types';
 import { CONTACT_KINDS, MOODS } from '@/lib/constants';
+import { missingPrimaryContacts } from '@/lib/contactSync';
 import { listHref, useQueryFilters } from '@/lib/hooks';
 import { cx, downloadCSV, fmtDate, matches } from '@/lib/utils';
 import { Avatar, Badge, EmptyState, FilterToggle, PageHeader, Pagination, SortTh, useCardTable, useConfirm, usePagination, useSort, useToast } from '@/components/ui';
@@ -31,6 +32,8 @@ export default function Contacts() {
   const navigate = useNavigate();
   const contacts = useDb((d) => d.contacts);
   const users = useDb((d) => d.users);
+  const missing = useDb(missingPrimaryContacts);
+  const toast = useToast();
   const { values: f, set, clear, activeCount } = useQueryFilters(FILTER_KEYS);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [modal, setModal] = useState(false);
@@ -67,6 +70,12 @@ export default function Contacts() {
         actions={<>
           {can('export.data') && <button className="btn btn-secondary" onClick={exportCsv}><Download size={16} /> CSV</button>}
           {can('cards.manage') && <Link to="/cards" className="btn btn-secondary"><IdCard size={16} /> Kartvizitler</Link>}
+          {can('contacts.manage') && missing > 0 && (
+            <button className="btn btn-secondary" title="Müşteri ve potansiyel müşteri kayıtlarındaki yetkili kişileri Kişiler'e ekler; aynı kişi tekrar oluşturulmaz."
+              onClick={() => { const r = actions.syncCompanyContacts(); toast(`${r.created} yetkili kişilere eklendi${r.linked ? `, ${r.linked} kişi firmasına bağlandı` : ''}.`); }}>
+              <Building2 size={16} /> Firma yetkililerini aktar ({missing})
+            </button>
+          )}
           {can('contacts.manage') && <button className="btn btn-primary" onClick={() => setModal(true)}><Plus size={16} /> Yeni Kişi</button>}
         </>} />
       <div className="card">

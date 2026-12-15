@@ -18,6 +18,10 @@ import { buildDigest } from '@/lib/digest';
 import { automationJobs, customerContext, makeHelpers, recipientsFor, renderTemplate, toEmailHtml, trimSent, validEmail } from '@/lib/messaging';
 import { deliver, MAIL_LIVE, type OutgoingMail } from '@/lib/mailer';
 import { ADMIN_PASSWORD_HASH, hashPassword, sessionToken } from '@/lib/auth';
+import { ensurePrimaryContact, syncAllPrimaryContacts, type CompanyType } from '@/lib/contactSync';
+
+/** Firmanın yetkili kişisini Kişiler'e ekler/bağlar (bkz. contactSync). */
+const syncContact = (type: CompanyType, co: Customer | Lead) => (db: Database) => ensurePrimaryContact(db, type, co).db;
 
 const KEY = 'gumruk-crm-db';
 const SESSION_KEY = 'gumruk-crm-session';
@@ -234,7 +238,7 @@ export const actions = {
   },
 
   // ---- Müşteriler ----
-  saveCustomer(input: Omit<Customer, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): Customer {
+  saveCustomer(input: Omit<Customer, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }, opts: { syncContact?: boolean } = {}): Customer {
     const exists = input.id ? state.customers.find((c) => c.id === input.id) : undefined;
     const c: Customer = exists
       ? { ...exists, ...input, id: exists.id, updatedAt: now() }
@@ -243,6 +247,7 @@ export const actions = {
       (db) => ({ ...db, customers: exists ? db.customers.map((x) => (x.id === c.id ? c : x)) : [c, ...db.customers] }),
       (db) => ({ ...db, payments: regenerateSchedule(db, c) }),
       (db) => exists ? db : ({ ...db, activities: [{ id: uid('a_'), entityType: 'customer', entityId: c.id, type: 'system', content: 'Müşteri kaydı oluşturuldu.', userId: me(), createdAt: now() }, ...db.activities] }),
+      (db) => (opts.syncContact === false ? db : syncContact('customer', c)(db)),
       audit(exists ? 'update' : 'create', 'Müşteri', c.companyName),
     ));
     return c;
@@ -257,6 +262,7 @@ export const actions = {
       (db) => ({ ...db, customers: [...created, ...db.customers] }),
       (db) => created.reduce((acc, c) => ({ ...acc, payments: regenerateSchedule(acc, c) }), db),
       (db) => ({ ...db, activities: [...created.map((c) => ({ id: uid('a_'), entityType: 'customer' as const, entityId: c.id, type: 'system' as const, content: note, userId: me(), createdAt: ts })), ...db.activities] }),
+      (db) => created.reduce((acc, c) => syncContact('customer', c)(acc), db),
       audit('create', 'Müşteri', `${created.length} müşteri ${source === 'import' ? 'içe aktarıldı' : 'toplu eklendi'}`),
     ));
     return created.length;
@@ -280,11 +286,12 @@ export const actions = {
   },
 
   // ---- Adaylar ----
-  saveLead(input: Omit<Lead, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): Lead {
+  saveLead(input: Omit<Lead, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }, opts: { syncContact?: boolean } = {}): Lead {
     const exists = input.id ? state.leads.find((l) => l.id === input.id) : undefined;
     const l: Lead = exists ? { ...exists, ...input, id: exists.id, updatedAt: now() } : { ...input, id: uid('l_'), createdAt: now(), updatedAt: now() };
     set(pipe(
       (db) => ({ ...db, leads: exists ? db.leads.map((x) => (x.id === l.id ? l : x)) : [l, ...db.leads] }),
+      (db) => (opts.syncContact === false ? db : syncContact('lead', l)(db)),
       audit(exists ? 'update' : 'create', 'Aday', l.companyName),
     ));
     return l;
@@ -295,6 +302,7 @@ export const actions = {
     const created: Lead[] = inputs.map((input) => ({ ...input, id: uid('l_'), createdAt: ts, updatedAt: ts }));
     set(pipe(
       (db) => ({ ...db, leads: [...created, ...db.leads] }),
+      (db) => created.reduce((acc, l) => syncContact('lead', l)(acc), db),
       audit('create', 'Aday', `${created.length} potansiyel müşteri ${source === 'import' ? 'içe aktarıldı' : 'toplu eklendi'}`),
     ));
     return created.length;
@@ -334,7 +342,7 @@ export const actions = {
           discountType: i.discountType, discountValue: i.discountValue, active: true,
         };
       }),
-    });
+    }, { syncContact: false });
     set(pipe(
       (db) => ({
         ...db,
@@ -348,6 +356,7 @@ export const actions = {
       }),
       // Kişiler, dosyalar, etkinlikler, işler, teklifler ve notlar müşteriye taşınır
       relinkEntity({ type: 'lead', id }, { type: 'customer', id: c.id }),
+      syncContact('customer', c),
       audit('convert', 'Aday', `${l.companyName} müşteriye dönüştürüldü`),
     ));
     return c;
@@ -566,6 +575,12 @@ export const actions = {
     set(pipe(removeFrom('contacts', id), detachEntity({ type: 'contact', id }),
       (db) => ({ ...db, cards: db.cards.map((k) => (k.contactId === id ? { ...k, contactId: undefined } : k)) }),
       audit('delete', 'Kişi', c ? `${c.firstName} ${c.lastName}` : id)));
+  },
+  /** Yetkilisi Kişiler'de olmayan firmaların yetkililerini ekler / mevcut kişilere bağlar. */
+  syncCompanyContacts(): { created: number; linked: number } {
+    const r = syncAllPrimaryContacts(state);
+    if (r.created || r.linked) set(pipe(() => r.db, audit('create', 'Kişi', `${r.created} firma yetkilisi kişilere eklendi, ${r.linked} kişi firmaya bağlandı`)));
+    return { created: r.created, linked: r.linked };
   },
   /** Kişi firma değiştirdi: mevcut görev(ler) bitiş tarihiyle kapatılır, yeni firma "güncel" olarak eklenir. */
   changeEmployer(contactId: string, next: Omit<Employment, 'id' | 'current'>, endDate = today()) {
