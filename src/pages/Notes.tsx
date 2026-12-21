@@ -9,6 +9,7 @@ import { cx, fmtDate, matches, timeAgo } from '@/lib/utils';
 import { EmptyState, Field, Modal, PageHeader, useConfirm, useToast } from '@/components/ui';
 import { DictateTextarea, EntityLink, EntityPicker } from '@/components/Extras';
 import FileManager from '@/components/FileManager';
+import { ExcelMenu } from '@/components/ExcelMenu';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 /** Basit biçim: **kalın**, "- " liste, "1. " numaralı liste, bağlantılar */
@@ -97,6 +98,7 @@ export default function Notes() {
     <>
       <PageHeader title="Çalışma Notları" description="Mevzuat görüşmeleri, yatırım teşvik ve DİİB notları gibi ekibin iş yaparken başvuracağı bilgiler."
         actions={<>
+          <ExcelMenu sheet="notes" />
           {canEdit && <button className="btn btn-secondary" onClick={() => setCats(true)}><Settings2 size={16} /> Kategoriler</button>}
           {canEdit && <button className="btn btn-primary" onClick={() => setModal({ open: true, note: null })}><Plus size={16} /> Yeni not</button>}
         </>} />

@@ -15,6 +15,7 @@ import { MoodBadge, SocialButtons } from '@/components/Extras';
 import FileManager from '@/components/FileManager';
 import { RelatedEvents, RelatedJobs } from '@/components/RelatedPanels';
 import { blobUrl } from '@/lib/fileStore';
+import { ExcelMenu } from '@/components/ExcelMenu';
 
 export const fullName = (c: Pick<Contact, 'firstName' | 'lastName'>) => `${c.firstName} ${c.lastName}`.trim();
 export const currentJob = (c: Contact) => c.employments.find((e) => e.current);
@@ -68,6 +69,7 @@ export default function Contacts() {
     <>
       <PageHeader title="Kişiler" description={`${contacts.length} kişi · firmalardan bağımsız şahıs kayıtları; firma değiştirenlerin geçmişi korunur.`}
         actions={<>
+          <ExcelMenu sheet="contacts" />
           {can('export.data') && <button className="btn btn-secondary" onClick={exportCsv}><Download size={16} /> CSV</button>}
           {can('cards.manage') && <Link to="/cards" className="btn btn-secondary"><IdCard size={16} /> Kartvizitler</Link>}
           {can('contacts.manage') && missing > 0 && (

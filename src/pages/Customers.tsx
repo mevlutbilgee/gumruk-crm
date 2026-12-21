@@ -8,6 +8,7 @@ import { useQueryFilters } from '@/lib/hooks';
 import { cx, downloadCSV, fmtDate, fmtMoney, matches, monthlyValue, subscriptionNet } from '@/lib/utils';
 import type { Customer } from '@/data/types';
 import { Avatar, Badge, EmptyState, FilterToggle, MultiSelectFilter, useCardTable, PackagePill, PageHeader, Pagination, SortTh, usePagination, useSort } from '@/components/ui';
+import { ExcelMenu } from '@/components/ExcelMenu';
 
 const FILTER_KEYS = ['q', 'pkg', 'city', 'status', 'cycle', 'owner', 'cert', 'from', 'to'] as const;
 
@@ -72,6 +73,7 @@ export default function Customers() {
         title="Müşteriler"
         description={`${customers.length} kayıtlı müşteri · filtrelenen ${filtered.length} müşterinin aylık değeri ${fmtMoney(totalMrr)}`}
         actions={<>
+          <ExcelMenu sheet="customers" />
           {can('export.data') && <button className="btn btn-secondary" onClick={exportCsv}><Download size={16} /> CSV</button>}
           {can('messages.send') && <button className="btn btn-secondary" title="Filtrelenen müşterilere toplu e-posta"
             onClick={() => navigate('/messages?tab=compose', { state: { audience: 'customers', ids: filtered.map((c) => c.id) } })}><Send size={16} /> E-posta</button>}

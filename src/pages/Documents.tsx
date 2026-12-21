@@ -13,6 +13,7 @@ import { Badge, EmptyState, Field, Modal, PageHeader, Pagination, Segmented, Sta
 import { EntityLink, EntityPicker, dictationSupported, DictateButton } from '@/components/Extras';
 import { FileGrid, UploadZone } from '@/components/FileManager';
 import { VariablePicker } from './Messages';
+import { ExcelMenu } from '@/components/ExcelMenu';
 
 type Tab = 'proposal' | 'contract' | 'templates' | 'brochures';
 const KIND_LABEL: Record<DocKind, string> = { proposal: 'Teklif', contract: 'Sözleşme' };
@@ -40,10 +41,10 @@ export default function Documents() {
   return (
     <>
       <PageHeader title="Teklif & Sözleşme" description="Hazır şablonlardan teklif ve sözleşme hazırlayın, gönderilen eski belgeleri ve tanıtım broşürlerini buradan bulun."
-        actions={can('documents.manage') && <>
+        actions={<><ExcelMenu sheet="documents" />{can('documents.manage') && <>
           <Link to="/documents/new?kind=contract" className="btn btn-secondary"><FileSignature size={16} /> Yeni sözleşme</Link>
           <Link to="/documents/new?kind=proposal" className="btn btn-primary"><FilePlus2 size={16} /> Yeni teklif</Link>
-        </>} />
+        </>}</>} />
       <div className="grid grid-4" style={{ marginBottom: 18 }}>
         <StatCard label="Bekleyen teklifler" value={open.length} icon={<FileText size={18} />} tone="info" meta={fmtMoney(open.reduce((a, d) => a + docTotals(d).total, 0))} />
         <StatCard label="Kabul oranı" value={`%${rate}`} icon={<FileText size={18} />} tone="success" meta={`${decided.length} sonuçlanan teklif`} />

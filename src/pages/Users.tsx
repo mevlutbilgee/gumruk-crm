@@ -6,6 +6,7 @@ import { fmtDate, matches, timeAgo } from '@/lib/utils';
 import { ADMIN_PASSWORD_HASH, MIN_PASSWORD_LENGTH } from '@/lib/auth';
 import type { Permission, Role, User } from '@/data/types';
 import { Avatar, Badge, Field, Modal, PageHeader, StatCard, Switch, useConfirm, useToast } from '@/components/ui';
+import { ExcelMenu } from '@/components/ExcelMenu';
 
 type Form = Omit<User, 'id' | 'createdAt'> & { id?: string };
 const ROLE_TONE: Record<Role, 'danger' | 'purple' | 'primary' | 'info' | 'neutral'> = { admin: 'danger', manager: 'purple', sales: 'primary', accounting: 'info', viewer: 'neutral' };
@@ -54,7 +55,7 @@ export default function UsersPage() {
   return (
     <>
       <PageHeader title="Kullanıcılar" description="Ekip üyeleri, rolleri ve erişim durumları. Rol yetkilerini Ayarlar → Roller & Yetkiler'den düzenleyebilirsiniz."
-        actions={<button className="btn btn-primary" onClick={() => { setError(''); setForm({ name: '', email: '', phone: '', title: '', role: 'sales', active: true }); }}><UserPlus size={16} /> Kullanıcı Ekle</button>} />
+        actions={<><ExcelMenu sheet="users" />{<button className="btn btn-primary" onClick={() => { setError(''); setForm({ name: '', email: '', phone: '', title: '', role: 'sales', active: true }); }}><UserPlus size={16} /> Kullanıcı Ekle</button>}</>} />
       <div className="grid grid-4" style={{ marginBottom: 18 }}>
         <StatCard label="Toplam kullanıcı" value={users.length} icon={<ShieldCheck size={18} />} />
         <StatCard label="Aktif" value={users.filter((u) => u.active).length} icon={<ShieldCheck size={18} />} tone="success" />

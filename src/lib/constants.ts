@@ -1,4 +1,4 @@
-import type {
+import type { CertificateDef, JobTemplate,
   LeadQuestionKey, ActivityType, BillingCycle, CustomerStatus, LeadSource, LeadStage, Permission, Role, TaskPriority,
 } from '@/data/types';
 
@@ -21,7 +21,7 @@ export const CITIES = [
 ];
 
 /** Dış ticaret firmalarının sahip olabileceği sertifika / statüler. */
-export const CERTIFICATES: { code: string; name: string; short: string; group: 'Gümrük' | 'Kalite' | 'Ürün'; color: string; description: string }[] = [
+export const DEFAULT_CERTIFICATES: CertificateDef[] = [
   { code: 'YYS', short: 'YYS (AEO)', name: 'Yetkilendirilmiş Yükümlü Sertifikası', group: 'Gümrük', color: '#2563eb', description: 'Gümrük işlemlerinde basitleştirme ve güvenlik kolaylıkları sağlayan AEO statüsü.' },
   { code: 'OI', short: 'Onaylanmış İhracatçı', name: 'Onaylanmış İhracatçı Statüsü', group: 'Gümrük', color: '#0891b2', description: 'Menşe beyanını fatura üzerinde yapabilme yetkisi.' },
   { code: 'IG', short: 'İzinli Gönderici', name: 'İzinli Gönderici Statüsü', group: 'Gümrük', color: '#7c3aed', description: 'Transit rejimde eşyayı kendi tesisinden gönderebilme yetkisi.' },
@@ -35,7 +35,18 @@ export const CERTIFICATES: { code: string; name: string; short: string; group: '
   { code: 'TSE', short: 'TSE', name: 'TSE Belgesi', group: 'Ürün', color: '#dc2626', description: 'Türk Standartları Enstitüsü ürün belgesi.' },
   { code: 'HELAL', short: 'Helal', name: 'Helal Sertifikası', group: 'Ürün', color: '#ca8a04', description: 'Helal uygunluk belgesi.' },
 ];
-export const CERT_MAP = Object.fromEntries(CERTIFICATES.map((c) => [c.code, c])) as Record<string, (typeof CERTIFICATES)[number]>;
+/** Güncel sertifika listesi: veritabanındaki tanımlarla eşitlenir (bkz. setCertificateRegistry) */
+export const CERTIFICATES: CertificateDef[] = [...DEFAULT_CERTIFICATES];
+export const CERT_MAP: Record<string, CertificateDef> = Object.fromEntries(CERTIFICATES.map((c) => [c.code, c]));
+export const CERT_GROUPS = ['Gümrük', 'Kalite', 'Ürün', 'Diğer'];
+/** Veritabanı değiştiğinde çağrılır; listeyi ve haritayı yerinde günceller (tüm ekranlar aynı listeyi görür). */
+export function setCertificateRegistry(list: CertificateDef[] | undefined) {
+  const next = list?.length ? list : DEFAULT_CERTIFICATES;
+  if (next.length === CERTIFICATES.length && next.every((c, i) => c === CERTIFICATES[i])) return;
+  CERTIFICATES.splice(0, CERTIFICATES.length, ...next);
+  Object.keys(CERT_MAP).forEach((k) => delete CERT_MAP[k]);
+  next.forEach((c) => { CERT_MAP[c.code] = c; });
+}
 
 export const SECTORS = [
   'Tekstil', 'Otomotiv Yan Sanayi', 'Gıda', 'Kimya', 'Makine', 'Elektronik', 'Mobilya', 'İnşaat Malzemeleri',
@@ -159,6 +170,57 @@ export const REMIND_OPTIONS: { value: number; label: string }[] = [
 ];
 
 export const DEFAULT_JOB_TYPES = ['DİİB', 'Yatırım Teşvik', 'Turquality', 'YYS (AEO)', 'Dahilde İşleme Kapatma', 'Danışmanlık', 'Diğer'];
+
+/** "DİİB TAKİP LİSTESİ – REV" Excel sütunları (FİRMA hariç) */
+export const DIIB_FIELDS = [
+  'Belge No', 'Durum', 'Durum Detay', 'Belge Tarihi', 'Süre Sonu', 'Ürün ismi', 'NOTLARIM', 'YAPILACAK İŞ ve GÖREVLENDİRME', 'ÖZEL ŞART',
+  'YENİ EK SÜRE HAKKI (17.04.2026) (37/6)', 'SÜRE KAYDIRIMI', 'PERFORMANS', 'ATR-EUR-1 vb.', 'TİCARİ TANIM', 'KG/ADET UYUMU', 'ÖZEL ŞARTLAR', 'FİRMACA SIKÇA SORULAN SORULAR',
+];
+/** "Diğer işleri" Excel sütunları (FİRMA ve Hizmetin adı hariç) — DİİB dışındaki tüm hizmetlerde kullanılır */
+export const OTHER_JOB_FIELDS = [
+  'Durum', 'Durum Detay', 'Başlama Tarihi', 'Bitirilmesi gereken tarih', 'NOTLARIM', 'YAPILACAK İŞ ve GÖREVLENDİRME', 'İŞİ KİMİN SORUMLULUĞUNDA',
+  'SON DURUM NEDİR?', 'FİRMACA SIKÇA SORULAN SORULAR', 'DİKKAT EDİLECEK HUSUSLAR',
+];
+/** "Diğer işleri" listesindeki hizmetler (iş türü olarak eklenir) */
+export const OTHER_SERVICES = [
+  'YYS (AEO)', 'İzinli Gönderici', 'YFR', 'OKSB', 'Sonradan Kontrol', 'Gümrük Danışmanlığı / Davası', 'Gümrük Müşavirliği', 'YGM', 'İhracat Teşvikleri',
+  'Yatırım Teşvik', 'KOSGEB', 'Tarife Kontenjanı', 'Turquality', 'Yeşil Dönüşüm', 'Nihai Kullanım', 'Kalkınma Ajansı',
+];
+const DEFAULT_STEPS: Record<string, string[]> = {
+  'DİİB': ['Evrak listesinin müşteriden alınması', 'Kapasite raporu kontrolü', 'Başvuru dosyasının hazırlanması', 'Bakanlığa başvuru', 'Belgenin teslim alınması'],
+  'Yatırım Teşvik': ['Ön görüşme ve fizibilite', 'Makine-teçhizat listesi', 'E-TUYS başvurusu', 'Belge takibi'],
+  'Turquality': ['Ön değerlendirme', 'Başvuru dosyası', 'Kurum ziyareti'],
+  'YYS (AEO)': ['Ön değerlendirme', 'Öz değerlendirme anketi', 'Başvuru', 'Yerinde denetim'],
+};
+/** Türün varsayılan şablonu: DİİB kendi listesini, diğerleri "Diğer işleri" listesini kullanır */
+export const defaultJobTemplate = (type: string): JobTemplate => ({
+  fields: [...(isDiibType(type) ? DIIB_FIELDS : OTHER_JOB_FIELDS)],
+  steps: [...(DEFAULT_STEPS[type] ?? [])],
+});
+const foldTxt = (s: string) => s.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+export const isDiibType = (type: string) => foldTxt(type) === 'diib';
+/** Excel'deki hizmet adını mevcut iş türüyle eşleştirir ("YYS" → "YYS (AEO)", "Turquality " → "Turquality"). */
+export function matchJobType(name: string, types: string[]): string | null {
+  const f = foldTxt(name);
+  if (!f) return null;
+  return types.find((t) => foldTxt(t) === f) ?? types.find((t) => foldTxt(t).startsWith(`${f} `)) ?? types.find((t) => foldTxt(t).replace(/ /g, '') === f.replace(/ /g, '')) ?? null;
+}
+/** Şablondaki sütun işin ana alanına mı bağlı? (Belge/Başlama tarihi → başlangıç, Süre sonu → teslim, NOTLARIM → açıklama) */
+export function fieldBinding(label: string): 'startDate' | 'dueDate' | 'description' | null {
+  const f = foldTxt(label);
+  if (/^(belge tarihi|baslama tarihi|baslangic tarihi)$/.test(f)) return 'startDate';
+  if (/^(sure sonu|bitirilmesi gereken tarih|teslim tarihi)$/.test(f)) return 'dueDate';
+  if (f === 'notlarim') return 'description';
+  return null;
+}
+/** Var olan listeye yeni hizmetleri ve şablonları ekler (kullanıcının düzenlemeleri korunur). */
+export function withJobTemplates(lists: { jobTypes: string[]; noteCategories: string[]; jobTemplates?: Record<string, JobTemplate> }) {
+  const jobTypes = [...lists.jobTypes];
+  for (const s of OTHER_SERVICES) if (!matchJobType(s, jobTypes)) jobTypes.splice(Math.max(0, jobTypes.length - 1), 0, s);
+  const jobTemplates: Record<string, JobTemplate> = { ...(lists.jobTemplates ?? {}) };
+  for (const t of jobTypes) if (!jobTemplates[t]) jobTemplates[t] = defaultJobTemplate(t);
+  return { ...lists, jobTypes, jobTemplates };
+}
 export const DEFAULT_NOTE_CATEGORIES = ['Mevzuat', 'Yatırım Teşvik', 'DİİB', 'Gümrük İşlemleri', 'Toplantı Notu', 'Genel'];
 
 export const JOB_STATUS: { key: 'new' | 'in_progress' | 'waiting' | 'done' | 'cancelled'; label: string; tone: Tone }[] = [

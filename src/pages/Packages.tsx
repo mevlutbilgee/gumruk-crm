@@ -5,6 +5,7 @@ import { actions, useDb, usePermissions } from '@/data/store';
 import { fmtMoney, monthlyValue } from '@/lib/utils';
 import type { ServicePackage } from '@/data/types';
 import { Badge, Field, Modal, PageHeader, Switch, useConfirm, useToast } from '@/components/ui';
+import { ExcelMenu } from '@/components/ExcelMenu';
 
 const COLORS = ['#2563eb', '#0891b2', '#7c3aed', '#ea580c', '#16a34a', '#db2777', '#0d9488', '#ca8a04'];
 type Form = Omit<ServicePackage, 'id' | 'createdAt' | 'features'> & { id?: string; features: string };
@@ -51,11 +52,11 @@ export default function Packages() {
   return (
     <>
       <PageHeader title="Hizmet Paketleri" description="İş kalemleri ve liste fiyatları. Müşteri kaydında bu fiyatlar baz alınır, indirim müşteri bazında uygulanır."
-        actions={manage && <>
+        actions={<><ExcelMenu sheet="packages" />{manage && <>
           <Link to="/packages/import" className="btn btn-secondary"><Upload size={16} /> İçe Aktar</Link>
           <Link to="/packages/bulk" className="btn btn-secondary"><Rows3 size={16} /> Toplu Ekle</Link>
           <button className="btn btn-primary" onClick={() => open()}><Plus size={16} /> Yeni Paket</button>
-        </>} />
+        </>}</>} />
       <div className="grid grid-3">
         {packages.map((p) => {
           const s = stats.get(p.id) ?? { customers: 0, mrr: 0, monthly: 0, yearly: 0 };

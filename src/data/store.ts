@@ -6,10 +6,10 @@
 // ---------------------------------------------------------------------------
 import { useRef, useSyncExternalStore } from 'react';
 import { DB_VERSION, createSeed, migrateV7, migrateV8 } from './seed';
-import { migrateV9 } from './seedModules';
+import { migrateV10, migrateV9 } from './seedModules';
 import type {
   Activity, AuditEntry, AutomationKind, Customer, Database, EmailAutomation, EmailCampaign, EmailLog, EmailTemplate, MessageAudience, Invoice, Lead, NotificationSettings, Payment, Permission, Receipt, Role,
-  ServicePackage, Task, User, CompanySettings, BusinessCard, CalendarEvent, Contact, DocTemplate, Employment, EntityRef, Job, JobComment, SalesDocument, StoredFile, WorkNote,
+  ServicePackage, Task, User, CompanySettings, BusinessCard, CertificateDef, CalendarEvent, Contact, DocTemplate, Employment, EntityRef, Job, JobComment, SalesDocument, StoredFile, WorkNote,
 } from './types';
 import { deleteBlobs } from '@/lib/fileStore';
 import { DOC_EMAIL_CSS, documentPrintHtml } from '@/lib/documents';
@@ -18,6 +18,7 @@ import { buildDigest } from '@/lib/digest';
 import { automationJobs, customerContext, makeHelpers, recipientsFor, renderTemplate, toEmailHtml, trimSent, validEmail } from '@/lib/messaging';
 import { deliver, MAIL_LIVE, type OutgoingMail } from '@/lib/mailer';
 import { ADMIN_PASSWORD_HASH, hashPassword, sessionToken } from '@/lib/auth';
+import { setCertificateRegistry, withJobTemplates } from '@/lib/constants';
 import { ensurePrimaryContact, syncAllPrimaryContacts, type CompanyType } from '@/lib/contactSync';
 
 /** Firmanın yetkili kişisini Kişiler'e ekler/bağlar (bkz. contactSync). */
@@ -31,9 +32,11 @@ export function upgradeDatabase(db: Database): Database | null {
   if (db.version === DB_VERSION) return db;
   // v8: aday takip alanları + fatura/tahsilat (cari) kayıtları; mevcut veri korunur.
   // v10: kişiler, takvim, notlar, dosyalar, teklif/sözleşme, kartvizit, iş takibi
-  if (db.version === 9) return migrateV9(db);
-  if (db.version === 8) return migrateV9(migrateV8(db));
-  if (db.version === 7) return migrateV9(migrateV8(migrateV7(db)));
+  // v11: sertifika tanımları ve iş türü şablonları
+  if (db.version === 10) return migrateV10(db);
+  if (db.version === 9) return migrateV10(migrateV9(db));
+  if (db.version === 8) return migrateV10(migrateV9(migrateV8(db)));
+  if (db.version === 7) return migrateV10(migrateV9(migrateV8(migrateV7(db))));
   // v6 ve öncesi: hizmet kataloğu değişti; demo verisi yeniden üretilir.
   return null;
 }
@@ -52,6 +55,7 @@ persist();
 const listeners = new Set<() => void>();
 
 function persist() {
+  setCertificateRegistry(state.certificates);
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* kota vb. */ }
 }
 
@@ -128,6 +132,9 @@ function audit(action: AuditEntry['action'], entity: string, entityLabel: string
 }
 const pipe = (...fns: ((db: Database) => Database)[]) => (db: Database) => fns.reduce((acc, f) => f(acc), db);
 const now = () => new Date().toISOString();
+
+/** Excel'den içe aktarılabilen koleksiyonlar */
+export type ImportColl = 'customers' | 'leads' | 'contacts' | 'events' | 'tasks' | 'jobs' | 'documents' | 'templates' | 'cards' | 'invoices' | 'receipts' | 'payments' | 'packages' | 'notes' | 'users';
 
 /** Müşteri kaydedildiğinde: ödenmemiş gelecek ödemeleri sil ve takvimi yeniden üret. */
 function regenerateSchedule(db: Database, c: Customer): Payment[] {
@@ -629,8 +636,89 @@ export const actions = {
     const n = state.notes.find((x) => x.id === id);
     set(pipe(removeFrom('notes', id), detachEntity({ type: 'note', id }), audit('delete', 'Çalışma notu', n?.title ?? id)));
   },
+  // ---- Excel'den içe aktarma (tüm modüller) ----
+  /**
+   * Excel'den gelen kayıtları tek seferde yazar: aynı kimlikli kayıt güncellenir, yeniler eklenir.
+   * Müşteride ödeme planı yeniden üretilir, müşteri/adayda yetkili Kişiler'e eşitlenir; yeni işe/belgeye numara verilir.
+   */
+  importRecords<K extends ImportColl>(key: K, items: Database[K][number][], label: string): { created: number; updated: number } {
+    if (!items.length) return { created: 0, updated: 0 };
+    let created = 0, updated = 0;
+    set(pipe(
+      (db) => {
+        const list = [...(db[key] as { id: string }[])];
+        const index = new Map(list.map((x, i) => [x.id, i]));
+        const fresh: { id: string }[] = [];
+        for (const raw of items as { id: string }[]) {
+          let item = raw as Database[K][number] & { id: string };
+          if (key === 'jobs' && !(item as unknown as Job).code) {
+            item = { ...item, code: nextNumber('İŞ', (list as unknown as Job[]).map((x) => x.code), false) };
+          }
+          if (key === 'documents' && !(item as unknown as SalesDocument).number) {
+            const d = item as unknown as SalesDocument;
+            item = { ...item, number: nextNumber(d.kind === 'proposal' ? 'TKL' : 'SZL', (list as unknown as SalesDocument[]).map((x) => x.number)) };
+          }
+          const at = index.get(item.id);
+          if (at === undefined) { fresh.push(item); created++; (list as unknown as Job[]).push(item as unknown as Job); index.set(item.id, list.length - 1); }
+          else { list[at] = item; updated++; }
+        }
+        // Yeni kayıtlar dosyadaki sırayla listenin başına
+        const freshIds = new Set(fresh.map((x) => x.id));
+        return { ...db, [key]: [...fresh, ...list.filter((x) => !freshIds.has(x.id))] };
+      },
+      (db) => {
+        if (key === 'customers') return (items as unknown as Customer[]).reduce((acc, c) => syncContact('customer', c)({ ...acc, payments: regenerateSchedule(acc, c) }), db);
+        if (key === 'leads') return (items as unknown as Lead[]).reduce((acc, l) => syncContact('lead', l)(acc), db);
+        return db;
+      },
+      audit('import', label, `Excel: ${created} yeni, ${updated} güncellendi`),
+    ));
+    return { created, updated };
+  },
+  /** Excel'den sertifika tanımları (kod ile eşleşir) */
+  importCertificates(defs: CertificateDef[]) {
+    set(pipe((db) => {
+      const list = [...db.certificates];
+      for (const d of defs) { const i = list.findIndex((c) => c.code === d.code); if (i >= 0) list[i] = d; else list.push(d); }
+      return { ...db, certificates: list };
+    }, audit('import', 'Sertifika', `Excel: ${defs.length} sertifika`)));
+  },
+
+  // ---- Sertifika tanımları ----
+  /** Yeni sertifika ekler ya da düzenler; kod değiştiyse firmalardaki kod da güncellenir. */
+  saveCertificate(def: CertificateDef, oldCode?: string): { ok: boolean; error?: string } {
+    const code = def.code.trim();
+    if (!code || !def.short.trim()) return { ok: false, error: 'Kod ve kısa ad zorunludur.' };
+    if (state.certificates.some((c) => c.code.toLocaleLowerCase('tr-TR') === code.toLocaleLowerCase('tr-TR') && c.code !== oldCode)) return { ok: false, error: `“${code}” kodlu sertifika zaten var.` };
+    const next = { ...def, code, short: def.short.trim(), name: def.name.trim() || def.short.trim() };
+    const rename = (list: string[]) => (oldCode && oldCode !== code ? list.map((x) => (x === oldCode ? code : x)) : list);
+    set(pipe(
+      (db) => ({
+        ...db,
+        certificates: oldCode && db.certificates.some((c) => c.code === oldCode) ? db.certificates.map((c) => (c.code === oldCode ? next : c)) : [...db.certificates, next],
+        customers: oldCode && oldCode !== code ? db.customers.map((c) => ({ ...c, certificates: rename(c.certificates ?? []) })) : db.customers,
+        leads: oldCode && oldCode !== code ? db.leads.map((l) => ({ ...l, certificates: rename(l.certificates ?? []) })) : db.leads,
+      }),
+      audit(oldCode ? 'update' : 'create', 'Sertifika', next.short),
+    ));
+    return { ok: true };
+  },
+  /** Sertifikayı siler; firmalardaki işaret de kaldırılır. */
+  deleteCertificate(code: string) {
+    const c = state.certificates.find((x) => x.code === code);
+    set(pipe(
+      (db) => ({
+        ...db,
+        certificates: db.certificates.filter((x) => x.code !== code),
+        customers: db.customers.map((x) => ((x.certificates ?? []).includes(code) ? { ...x, certificates: x.certificates.filter((k) => k !== code) } : x)),
+        leads: db.leads.map((x) => ((x.certificates ?? []).includes(code) ? { ...x, certificates: x.certificates.filter((k) => k !== code) } : x)),
+      }),
+      audit('delete', 'Sertifika', c?.short ?? code),
+    ));
+  },
+
   saveLists(lists: Database['lists']) {
-    set(pipe((db) => ({ ...db, lists }), audit('settings', 'Listeler', 'İş türleri / not kategorileri güncellendi')));
+    set(pipe((db) => ({ ...db, lists: withJobTemplates(lists) }), audit('settings', 'Listeler', 'İş türleri / not kategorileri güncellendi')));
   },
 
   // ---- Dosyalar (içerik fileStore'da) ----

@@ -7,6 +7,7 @@ import { useQueryFilters } from '@/lib/hooks';
 import { addDays, cx, downloadCSV, fmtMoney, isOverdue, matches, today } from '@/lib/utils';
 import { FilterToggle, PageHeader, StatCard, useToast } from '@/components/ui';
 import PaymentsTable from '@/components/PaymentsTable';
+import { ExcelMenu } from '@/components/ExcelMenu';
 
 const KEYS = ['status', 'q', 'pkg', 'city', 'from', 'to'] as const;
 type Status = '' | 'upcoming' | 'overdue' | 'paid' | 'pending';
@@ -65,6 +66,7 @@ export default function Payments() {
     <>
       <PageHeader title="Ödeme Planı" description={<>Abonelik periyotlarına göre beklenen ödemeler. Gerçekleşen fatura ve tahsilatlar <Link to="/finance">Cari Bakiye</Link>’de izlenir.</>}
         actions={<>
+          <ExcelMenu sheet="payments" />
           {can('settings.manage') && <button className="btn btn-secondary" onClick={() => { actions.sendDigest('digest'); toast('Ödeme özeti e-postası oluşturuldu (demo).'); }}><Send size={16} /> Özeti şimdi gönder</button>}
           {can('export.data') && <button className="btn btn-secondary" onClick={exportCsv}><Download size={16} /> CSV</button>}
         </>} />

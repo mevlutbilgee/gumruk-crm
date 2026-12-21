@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------------------
 import type { Cell, CellValue, Workbook } from 'exceljs';
 import {
-  CERTIFICATES, CITIES, CUSTOMER_STATUS, CYCLE_LABELS, INVOICE_SCENARIOS, LEAD_FOLLOW_STATUSES, LEAD_PLANNING, LEAD_QUESTIONS,
+  CERTIFICATES, CERT_MAP, CITIES, CUSTOMER_STATUS, CYCLE_LABELS, INVOICE_SCENARIOS, LEAD_FOLLOW_STATUSES, LEAD_PLANNING, LEAD_QUESTIONS,
   LEAD_SOURCES, LEAD_STAGES, SECTORS,
 } from './constants';
 import { colorFor, listPriceFor, today, toISODate, uid } from './utils';
@@ -115,9 +115,13 @@ function matchOption<T extends string>(input: string, options: { value: T; label
 
 const CITY_INDEX = new Map(CITIES.map((c) => [norm(c), c]));
 const SECTOR_INDEX = new Map(SECTORS.map((c) => [norm(c), c]));
-const CERT_INDEX = new Map<string, string>();
-CERTIFICATES.forEach((c) => [c.code, c.name, c.short].forEach((l) => CERT_INDEX.set(norm(l), c.code)));
-CERT_INDEX.set(norm('AEO'), 'YYS'); CERT_INDEX.set(norm('Yetkilendirilmiş Yükümlü'), 'YYS');
+/** Sertifika listesi düzenlenebildiği için dizin her kullanımda güncel listeden kurulur */
+const certIndex = () => {
+  const m = new Map<string, string>();
+  CERTIFICATES.forEach((c) => [c.code, c.name, c.short].forEach((l) => m.set(norm(l), c.code)));
+  if (CERT_MAP.YYS) { m.set(norm('AEO'), 'YYS'); m.set(norm('Yetkilendirilmiş Yükümlü'), 'YYS'); }
+  return m;
+};
 
 const CYCLE_OPTS: { value: BillingCycle; labels: string[] }[] = [
   { value: 'monthly', labels: ['Aylık', 'Ay', 'monthly', 'A', 'M'] },
@@ -351,7 +355,7 @@ function commonFields(r: RawRow, ctx: BulkContext, issues: Record<string, Issue>
   const certificates: string[] = [];
   const badCert: string[] = [];
   for (const t of splitList(v('certificates'))) {
-    const c = CERT_INDEX.get(norm(t));
+    const c = certIndex().get(norm(t));
     if (!c) badCert.push(t); else if (!certificates.includes(c)) certificates.push(c);
   }
   if (badCert.length) err('certificates', `Tanımsız sertifika: ${badCert.join(', ')}. Geçerli kodlar: ${CERTIFICATES.map((c) => c.code).join(', ')}`);

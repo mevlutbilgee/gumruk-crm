@@ -5,6 +5,7 @@ import { addDays, today } from '@/lib/utils';
 import { PageHeader, Segmented } from '@/components/ui';
 import TaskList from '@/components/TaskList';
 import TaskModal from '@/components/TaskModal';
+import { ExcelMenu } from '@/components/ExcelMenu';
 
 export default function Tasks() {
   const { user, can } = usePermissions();
@@ -33,7 +34,7 @@ export default function Tasks() {
   return (
     <>
       <PageHeader title="Görevler" description="Takip, arama ve toplantı hatırlatmaları."
-        actions={can('tasks.manage') && <button className="btn btn-primary" onClick={() => setOpen(true)}><Plus size={16} /> Yeni Görev</button>} />
+        actions={<><ExcelMenu sheet="tasks" />{can('tasks.manage') && <button className="btn btn-primary" onClick={() => setOpen(true)}><Plus size={16} /> Yeni Görev</button>}</>} />
       <div className="card" style={{ marginBottom: 18 }}>
         <div className="filters" style={{ borderBottom: 0 }}>
           <Segmented value={scope} onChange={setScope} options={[{ value: 'mine', label: 'Bana atananlar' }, { value: 'all', label: 'Tüm ekip' }]} />

@@ -9,6 +9,7 @@ import { applyDiscount, cx, downloadCSV, fmtDate, fmtMoney, listPriceFor, matche
 import { followTone } from './LeadDetail';
 import type { Lead, LeadStage, ServicePackage } from '@/data/types';
 import { Avatar, Badge, EmptyState, FilterToggle, MultiSelectFilter, useCardTable, PackagePill, PageHeader, Pagination, Segmented, SortTh, usePagination, useSort, useToast } from '@/components/ui';
+import { ExcelMenu } from '@/components/ExcelMenu';
 
 /** Adayın tahmini yıllık değeri */
 export const leadValue = (l: Lead, pkgMap: Map<string, ServicePackage>) =>
@@ -83,6 +84,7 @@ export default function Leads() {
       <PageHeader title="Potansiyel Müşteriler"
         description={`${openPipeline.length} açık fırsat · Toplam huni ${fmtMoney(openPipeline.reduce((a, l) => a + leadValue(l, pkgMap), 0))} · Ağırlıklı ${fmtMoney(weighted)}`}
         actions={<>
+          <ExcelMenu sheet="leads" />
           <Segmented value={view} onChange={(v) => set('view', v === 'board' ? '' : v)} options={[
             { value: 'board', label: <><Columns3 size={14} /> Pano</> }, { value: 'list', label: <><List size={14} /> Liste</> },
           ]} />

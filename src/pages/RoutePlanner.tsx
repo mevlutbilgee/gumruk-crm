@@ -7,6 +7,7 @@ import type { GeoPoint } from '@/data/types';
 import { CITIES } from '@/lib/constants';
 import { addDays, cx, matches, today } from '@/lib/utils';
 import { EmptyState, Field, Modal, PageHeader, Segmented, useToast } from '@/components/ui';
+import { ExcelMenu } from '@/components/ExcelMenu';
 
 interface Stop { key: string; type: 'customer' | 'lead'; id: string; name: string; city: string; district?: string; address?: string; location?: GeoPoint }
 
@@ -104,7 +105,7 @@ export default function RoutePlanner() {
 
   return (
     <>
-      <PageHeader title="Harita & Rota" description="Ziyaret edilecek firmaları seçin; sistem sırayı en kısa yola göre dizsin, Google Haritalar'da yol tarifiyle açın. Örn. İzmir → Çiğli'ye giderken yol üstündeki 5-6 firma." />
+      <PageHeader title="Harita & Rota" description="Ziyaret edilecek firmaları seçin; sistem sırayı en kısa yola göre dizsin, Google Haritalar'da yol tarifiyle açın. Örn. İzmir → Çiğli'ye giderken yol üstündeki 5-6 firma."  actions={<ExcelMenu sheet="route" />} />
       <div className="route-layout">
         <div className="card">
           <div className="card__head"><div><h3>Firma seç</h3><div className="subtle">Konumu kayıtlı firmalar <MapPin size={11} style={{ verticalAlign: -1 }} /> ile gösterilir ve sıralamaya dahil edilir.</div></div></div>

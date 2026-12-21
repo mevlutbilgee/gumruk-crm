@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { BellRing, Building, Database, Eye, FileClock, Mail, RotateCcw, Save, Send, ShieldCheck, Upload, X } from 'lucide-react';
-import { actions, getDb, upgradeDatabase, useDb } from '@/data/store';
+import { BellRing, Building, Database, Eye, FileClock, FileSpreadsheet, Mail, RotateCcw, Save, Send, ShieldCheck, Upload, X } from 'lucide-react';
+import { actions, getDb, upgradeDatabase, useDb, usePermissions } from '@/data/store';
+import { ExcelMenu, ImportModal, allSheets } from '@/components/ExcelMenu';
+import { downloadWorkbook } from '@/lib/sheets';
 import { getBlob, putBlob, storageEstimate } from '@/lib/fileStore';
 import { fmtSize } from '@/lib/files';
 import { ALL_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS as DEFAULTS, PERMISSION_GROUPS, ROLE_LABELS } from '@/lib/constants';
@@ -24,7 +26,7 @@ export default function SettingsPage() {
   const [tab, setTab] = useState<Tab>('notifications');
   return (
     <>
-      <PageHeader title="Ayarlar" description="Bildirimler, yetkiler ve sistem yapılandırması." />
+      <PageHeader title="Ayarlar" description="Bildirimler, yetkiler ve sistem yapılandırması." actions={<ExcelMenu sheet="settings" />} />
       <div className="tabs">
         {TABS.map((t) => <button key={t.k} className={cx('tab', tab === t.k && 'active')} onClick={() => setTab(t.k)}>{t.icon}{t.label}</button>)}
       </div>
@@ -293,6 +295,17 @@ function DataTab() {
   const [busy, setBusy] = useState('');
   const [usage, setUsage] = useState<{ usage: number; quota: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [excelRestore, setExcelRestore] = useState(false);
+  const { can } = usePermissions();
+  const visibleSheets = allSheets().filter((d) => can(d.perm));
+  const backupExcel = async () => {
+    try {
+      setBusy('Excel hazırlanıyor…');
+      const db = getDb();
+      await downloadWorkbook(`crm-yedek-${new Date().toISOString().slice(0, 10)}.xlsx`, visibleSheets.map((d) => ({ title: d.title, data: d.build(db) })));
+      toast(`Excel yedeği indirildi (${visibleSheets.length} sayfa).`);
+    } catch { toast('Excel yedeği oluşturulamadı.', 'error'); } finally { setBusy(''); }
+  };
   useEffect(() => { void storageEstimate().then(setUsage); }, [counts.f]);
 
   const backup = async (withFiles: boolean) => {
@@ -334,7 +347,17 @@ function DataTab() {
         </dl>
       </div>
       <div className="card card__body">
-        <h3 style={{ fontSize: 14.5 }}>Tam Yedek & Geri Yükleme</h3>
+        <h3 style={{ fontSize: 14.5 }}>Excel Olarak İndir</h3>
+        <p className="muted" style={{ fontSize: 13 }}>Tüm CRM tek bir Excel dosyasında: menüdeki her başlık ayrı bir sayfa ({visibleSheets.map((d) => d.title).join(', ')}). Dosyayı Excel'de düzenleyip “Excel'den geri yükle” ile geri yüklerseniz değişen kayıtlar güncellenir, yeni satırlar eklenir.</p>
+        <div className="row wrap gap-sm">
+          <button className="btn btn-primary" disabled={!!busy} onClick={() => void backupExcel()}><FileSpreadsheet size={15} /> Tüm CRM'i Excel olarak indir</button>
+          <button className="btn btn-secondary" disabled={!!busy} onClick={() => setExcelRestore(true)}><Upload size={15} /> Excel'den geri yükle</button>
+        </div>
+        <p className="subtle" style={{ fontSize: 12, marginTop: 10 }}>Yüklenen dosyalar (PDF, görsel), yorumlar ve e-posta geçmişi Excel'e sığmaz; bunlar için aşağıdaki tam yedeği kullanın.</p>
+        <ImportModal open={excelRestore} onClose={() => setExcelRestore(false)} defs={visibleSheets} />
+      </div>
+      <div className="card card__body">
+        <h3 style={{ fontSize: 14.5 }}>Tam Yedek & Geri Yükleme (JSON)</h3>
         <p className="muted" style={{ fontSize: 13 }}>CRM'deki tüm kayıtları (müşteriler, kişiler, takvim, işler, teklifler, notlar, ayarlar) tek dosyada indirin. “Dosyalarla birlikte” seçeneği yüklenen belge ve görselleri de yedeğe katar. Düzenli aralıklarla almanız önerilir.</p>
         <div className="row wrap gap-sm">
           <button className="btn btn-primary" disabled={!!busy} onClick={() => void backup(true)}><Database size={15} /> Dosyalarla birlikte yedekle</button>

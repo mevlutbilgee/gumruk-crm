@@ -13,6 +13,7 @@ import { MAIL_LIVE } from '@/lib/mailer';
 import { CUSTOMER_STATUS } from '@/lib/constants';
 import { cx, fmtDate, fmtDateTime, matches, timeAgo } from '@/lib/utils';
 import { Badge, EmptyState, Field, Modal, PageHeader, Pagination, Segmented, Switch, useConfirm, usePagination, useToast } from '@/components/ui';
+import { ExcelMenu } from '@/components/ExcelMenu';
 
 type Tab = 'compose' | 'templates' | 'automations' | 'history';
 
@@ -29,7 +30,7 @@ export default function Messages() {
   ];
   return (
     <>
-      <PageHeader title="Toplu E-posta" description="Bilgilendirme e-postaları her alıcıya ayrı ayrı, kendi bilgileriyle doldurularak gönderilir." />
+      <PageHeader title="Toplu E-posta" description="Bilgilendirme e-postaları her alıcıya ayrı ayrı, kendi bilgileriyle doldurularak gönderilir."  actions={<ExcelMenu sheet="templates" />} />
       <ModeBanner />
       <div className="tabs">
         {tabs.filter((t) => t.show).map((t) => <button key={t.k} className={cx('tab', tab === t.k && 'active')} onClick={() => setTab(t.k)}>{t.icon}{t.label}</button>)}

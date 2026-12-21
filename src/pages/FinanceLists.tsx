@@ -9,6 +9,7 @@ import { cx, fmtDate, fmtMoney, matches, today } from '@/lib/utils';
 import type { Invoice, Receipt } from '@/data/types';
 import { Badge, EmptyState, FilterToggle, PageHeader, useCardTable, Pagination, SortTh, StatCard, usePagination, useConfirm, useSort, useToast } from '@/components/ui';
 import { InvoiceModal, ReceiptModal } from '@/components/FinanceModals';
+import { ExcelMenu } from '@/components/ExcelMenu';
 
 /** Kayıt → cari anahtarı ve görünen ad (eşleşmemişler alıcı adına göre gruplanır). */
 function useAccountLookup() {
@@ -76,8 +77,8 @@ export function Invoices() {
   return (
     <>
       <PageHeader title="Faturalar" description="Kesilen faturalar cari hesaplara borç olarak işlenir. e-Fatura portalının Excel çıktısını doğrudan içe aktarabilirsiniz."
-        actions={<FinanceActions base="/finance/invoices" label="Yeni Fatura" onNew={() => setEdit({})}
-          exportFn={() => exportInvoicesXlsx(sorted, (i) => i.buyerName).catch(() => toast('Excel oluşturulamadı.', 'error'))} />} />
+        actions={<><ExcelMenu sheet="invoices" />{<FinanceActions base="/finance/invoices" label="Yeni Fatura" onNew={() => setEdit({})}
+          exportFn={() => exportInvoicesXlsx(sorted, (i) => i.buyerName).catch(() => toast('Excel oluşturulamadı.', 'error'))} />}</>} />
       <div className="grid grid-4" style={{ marginBottom: 20 }}>
         <StatCard label="Fatura toplamı (filtre)" value={fmtMoney(total)} icon={<FileText size={18} />} tone="primary" meta={`${filtered.length} kayıt`} />
         <StatCard label="Bu ay kesilen" value={fmtMoney(month.reduce((s, i) => s + i.amount, 0))} icon={<CalendarDays size={18} />} tone="info" meta={`${month.length} fatura`} />
@@ -195,8 +196,8 @@ export function Receipts() {
   return (
     <>
       <PageHeader title="Tahsilatlar" description="Firmalardan gelen ödemeler cari bakiyeden düşülür. Firma ödemeleri takibi Excel’inizi doğrudan içe aktarabilirsiniz."
-        actions={<FinanceActions base="/finance/receipts" label="Yeni Tahsilat" onNew={() => setEdit({})}
-          exportFn={() => exportReceiptsXlsx(sorted, (r) => r.payerName).catch(() => toast('Excel oluşturulamadı.', 'error'))} />} />
+        actions={<><ExcelMenu sheet="receipts" />{<FinanceActions base="/finance/receipts" label="Yeni Tahsilat" onNew={() => setEdit({})}
+          exportFn={() => exportReceiptsXlsx(sorted, (r) => r.payerName).catch(() => toast('Excel oluşturulamadı.', 'error'))} />}</>} />
       <div className="grid grid-3" style={{ marginBottom: 20 }}>
         <StatCard label="Tahsilat toplamı (filtre)" value={fmtMoney(total)} icon={<Wallet size={18} />} tone="success" meta={`${filtered.length} ödeme`} />
         <StatCard label="Bu ay gelen" value={fmtMoney(month.reduce((s, r) => s + r.amount, 0))} icon={<CalendarDays size={18} />} tone="primary" meta={`${month.length} ödeme`} />

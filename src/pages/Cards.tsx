@@ -14,6 +14,7 @@ import { EmptyState, Field, Modal, PageHeader, useConfirm, useToast } from '@/co
 import { FileThumb } from '@/components/FileManager';
 import { CompanyInput } from '@/components/ContactModal';
 import { WhatsAppButton } from '@/components/Contact';
+import { ExcelMenu } from '@/components/ExcelMenu';
 
 const EMPTY: ParsedCard = { fullName: '', title: '', company: '', phone: '', phone2: '', email: '', website: '', address: '' };
 
@@ -185,7 +186,7 @@ export default function Cards() {
   return (
     <>
       <PageHeader title="Kartvizitler" back={{ to: '/contacts', label: 'Kişiler' }} description="Toplantı ve fuarlarda alınan kartvizitleri tarayıp saklayın; yazıları otomatik okunur, tek tıkla kişi ve aday olur."
-        actions={can('cards.manage') && <button className="btn btn-primary" onClick={() => setModal({ open: true, card: null })}><Camera size={16} /> Kartvizit tara</button>} />
+        actions={<><ExcelMenu sheet="cards" />{can('cards.manage') && <button className="btn btn-primary" onClick={() => setModal({ open: true, card: null })}><Camera size={16} /> Kartvizit tara</button>}</>} />
       <div className="card">
         <div className="filters"><div className="filters__search"><Search size={15} /><input className="input" placeholder="Ad, firma, telefon…" value={q} onChange={(e) => setQ(e.target.value)} /></div></div>
         {list.length === 0 ? <EmptyState icon={<IdCard size={24} />} title="Kartvizit yok" text="Telefonunuzla kartvizitin fotoğrafını çekerek başlayın." action={can('cards.manage') ? <button className="btn btn-primary" onClick={() => setModal({ open: true, card: null })}><Camera size={16} /> Kartvizit tara</button> : undefined} /> : (

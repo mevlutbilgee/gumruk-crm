@@ -8,6 +8,7 @@ import { cx, fmtDate, fmtMoney, matches, today } from '@/lib/utils';
 import { Badge, EmptyState, FilterToggle, PageHeader, useCardTable, Pagination, Segmented, SortTh, StatCard, usePagination, useSort, useToast } from '@/components/ui';
 import AccountStatement from '@/components/AccountStatement';
 import { LinkAccountModal } from '@/components/FinanceModals';
+import { ExcelMenu } from '@/components/ExcelMenu';
 
 const KEYS = ['q', 'asof', 'show'] as const;
 type Show = '' | 'debt' | 'credit' | 'unmatched' | 'all';
@@ -56,6 +57,7 @@ export default function Finance() {
       <PageHeader title="Cari Bakiye"
         description={`Kesilen faturalar ve gelen ödemelere göre müşteri bazında bakiye · ${isToday ? 'bugün' : fmtDate(asOf)} itibariyle`}
         actions={<>
+          <ExcelMenu sheet="balance" />
           {can('export.data') && <button className="btn btn-secondary" onClick={() => exportBalancesXlsx(sorted, asOf).catch(() => toast('Excel oluşturulamadı.', 'error'))}><FileSpreadsheet size={16} /> Excel</button>}
           {can('payments.edit') && <>
             <Link to="/finance/invoices/import" className="btn btn-secondary"><Upload size={16} /> Fatura içe aktar</Link>

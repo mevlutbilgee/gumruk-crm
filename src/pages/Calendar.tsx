@@ -10,6 +10,7 @@ import { Avatar, ChipSelect, EmptyState, PageHeader, Segmented, useToast } from 
 import { EventModal } from '@/components/EventModal';
 import { EntityLink } from '@/components/Extras';
 import { notificationPermission, requestNotifications } from '@/components/Reminders';
+import { ExcelMenu } from '@/components/ExcelMenu';
 
 type View = 'month' | 'week' | 'agenda' | 'reminders';
 const WEEKDAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
@@ -70,6 +71,7 @@ export default function CalendarPage() {
     <>
       <PageHeader title="Takvim & Hatırlatıcılar" description="Ekibin toplantı, ziyaret, arama, görev ve iş teslim tarihleri tek yerde. Hatırlatma kurulan kayıtlar zamanı gelince ekranda uyarı verir."
         actions={<>
+          <ExcelMenu sheet="events" />
           {notificationPermission() !== 'granted' && notificationPermission() !== 'unsupported' && (
             <button className="btn btn-secondary" onClick={async () => toast((await requestNotifications()) ? 'Bildirimler açıldı.' : 'Tarayıcı bildirim izni verilmedi.', 'info')}><BellRing size={16} /> Bildirimleri aç</button>
           )}

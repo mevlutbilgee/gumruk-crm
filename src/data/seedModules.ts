@@ -3,7 +3,7 @@
 // kartvizit, iş takibi) için başlangıç verisi ve v9 → v10 geçişi.
 // Geçiş mevcut veriyi korur: müşteri/aday yetkilileri "Kişiler"e taşınır.
 // ---------------------------------------------------------------------------
-import { DEFAULT_JOB_TYPES, DEFAULT_NOTE_CATEGORIES, NEW_MODULE_DEFAULTS } from '@/lib/constants';
+import { DEFAULT_CERTIFICATES, DEFAULT_JOB_TYPES, DEFAULT_NOTE_CATEGORIES, NEW_MODULE_DEFAULTS, withJobTemplates } from '@/lib/constants';
 import { addDays, today, uid } from '@/lib/utils';
 import type { CalendarEvent, Contact, Database, DocTemplate, Job, Permission, Role, WorkNote } from './types';
 
@@ -179,7 +179,8 @@ export function modulesSeed(db: Pick<Database, 'customers' | 'leads'>, demo: boo
     documents: [],
     cards: [],
     jobs: demo ? demoJobs(db) : [],
-    lists: { jobTypes: [...DEFAULT_JOB_TYPES], noteCategories: [...DEFAULT_NOTE_CATEGORIES] },
+    lists: withJobTemplates({ jobTypes: [...DEFAULT_JOB_TYPES], noteCategories: [...DEFAULT_NOTE_CATEGORIES] }),
+    certificates: DEFAULT_CERTIFICATES.map((c) => ({ ...c })),
   };
 }
 
@@ -195,4 +196,13 @@ export function withNewModulePermissions(rp: Record<Role, Permission[]>): Record
 /** v9 → v10: mevcut veri korunur; yetkililer kişilere taşınır, yeni modüller boş başlar (şablonlar hazır gelir). */
 export function migrateV9(db: Database): Database {
   return { ...db, version: 10, ...modulesSeed(db, false), rolePermissions: withNewModulePermissions(db.rolePermissions) };
+}
+
+/** v10 → v11: sertifika tanımları veritabanına taşınır; iş türlerine Excel şablonları (DİİB revize, diğer işler) eklenir. */
+export function migrateV10(db: Database): Database {
+  return {
+    ...db, version: 11,
+    certificates: db.certificates?.length ? db.certificates : DEFAULT_CERTIFICATES.map((c) => ({ ...c })),
+    lists: withJobTemplates(db.lists),
+  };
 }

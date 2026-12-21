@@ -585,6 +585,22 @@ export interface CompanySettings {
   vatRate: number;
 }
 
+/** Sertifika / statü tanımı (Sertifikalar sayfasından eklenir, düzenlenir) */
+export interface CertificateDef {
+  code: string;
+  short: string;
+  name: string;
+  group: string;
+  color: string;
+  description: string;
+}
+
+/** İş türü şablonu: Excel listesindeki sütunlar (ek alanlar) ve önerilen adımlar */
+export interface JobTemplate {
+  fields: string[];
+  steps: string[];
+}
+
 export interface Database {
   version: number;
   users: User[];
@@ -610,7 +626,8 @@ export interface Database {
   cards: BusinessCard[];
   jobs: Job[];
   /** İş türleri (DİİB, Yatırım Teşvik …) ve not kategorileri yönetilebilir listeler */
-  lists: { jobTypes: string[]; noteCategories: string[] };
+  lists: { jobTypes: string[]; noteCategories: string[]; jobTemplates: Record<string, JobTemplate> };
+  certificates: CertificateDef[];
   rolePermissions: Record<Role, Permission[]>;
   notification: NotificationSettings;
   company: CompanySettings;
