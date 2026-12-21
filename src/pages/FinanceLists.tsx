@@ -26,11 +26,11 @@ function useAccountLookup() {
   }, [customers, invoices, receipts]);
 }
 
-function FinanceActions({ base, label, onNew, exportFn }: { base: string; label: string; onNew: () => void; exportFn: () => void }) {
+function FinanceActions({ base, label, onNew, exportFn, editPerm }: { base: string; label: string; onNew: () => void; exportFn: () => void; editPerm: 'invoices.edit' | 'receipts.edit' }) {
   const { can } = usePermissions();
   return <>
     {can('export.data') && <button className="btn btn-secondary" onClick={exportFn}><FileSpreadsheet size={16} /> Excel</button>}
-    {can('payments.edit') && <>
+    {can(editPerm) && <>
       <Link to={`${base}/import`} className="btn btn-secondary"><Upload size={16} /> İçe Aktar</Link>
       <Link to={`${base}/bulk`} className="btn btn-secondary"><Rows3 size={16} /> Toplu Ekle</Link>
       <button className="btn btn-primary" onClick={onNew}><Plus size={16} /> {label}</button>
@@ -77,13 +77,13 @@ export function Invoices() {
   return (
     <>
       <PageHeader title="Faturalar" description="Kesilen faturalar cari hesaplara borç olarak işlenir. e-Fatura portalının Excel çıktısını doğrudan içe aktarabilirsiniz."
-        actions={<><ExcelMenu sheet="invoices" />{<FinanceActions base="/finance/invoices" label="Yeni Fatura" onNew={() => setEdit({})}
+        actions={<><ExcelMenu sheet="invoices" />{<FinanceActions editPerm="invoices.edit" base="/finance/invoices" label="Yeni Fatura" onNew={() => setEdit({})}
           exportFn={() => exportInvoicesXlsx(sorted, (i) => i.buyerName).catch(() => toast('Excel oluşturulamadı.', 'error'))} />}</>} />
       <div className="grid grid-4" style={{ marginBottom: 20 }}>
         <StatCard label="Fatura toplamı (filtre)" value={fmtMoney(total)} icon={<FileText size={18} />} tone="primary" meta={`${filtered.length} kayıt`} />
         <StatCard label="Bu ay kesilen" value={fmtMoney(month.reduce((s, i) => s + i.amount, 0))} icon={<CalendarDays size={18} />} tone="info" meta={`${month.length} fatura`} />
         <StatCard label="Devir bakiyeleri" value={fmtMoney(invoices.filter((i) => i.kind === 'opening').reduce((s, i) => s + i.amount, 0))} icon={<Wallet size={18} />} tone="purple"
-          meta={can('payments.edit') ? <button className="link-btn" onClick={() => setEdit({ opening: true })}>Devir ekle →</button> : undefined} />
+          meta={can('invoices.edit') ? <button className="link-btn" onClick={() => setEdit({ opening: true })}>Devir ekle →</button> : undefined} />
         <StatCard label="Müşteriyle eşleşmemiş" value={String(unmatched.length)} icon={<Landmark size={18} />} tone="warning"
           meta={unmatched.length ? <button className="link-btn" onClick={() => set('match', 'unmatched')}>Göster →</button> : 'Tümü eşleşti'} />
       </div>
@@ -114,7 +114,7 @@ export function Invoices() {
                   <th>Oluşturma Tarihi</th>
                   <th>Senaryo</th>
                   <SortTh k="amount" sort={sort} toggle={toggle} className="right">Tutar</SortTh>
-                  {can('payments.edit') && <th aria-label="İşlemler" />}
+                  {can('invoices.edit') && <th aria-label="İşlemler" />}
                 </tr></thead>
                 <tbody>
                   {pg.slice.map((i) => {
@@ -131,7 +131,7 @@ export function Invoices() {
                         <td className="num nowrap muted">{fmtDate(i.createdDate)}</td>
                         <td className="muted">{i.kind === 'opening' ? (i.note ?? '—') : i.scenario ?? '—'}</td>
                         <td className={cx('right num strong', i.amount < 0 && 'text-success')}>{fmtMoney(i.amount, true)}</td>
-                        {can('payments.edit') && (
+                        {can('invoices.edit') && (
                           <td className="right nowrap">
                             <button className="btn btn-ghost btn-icon btn-sm" aria-label="Düzenle" onClick={() => setEdit({ item: i })}><Pencil size={14} /></button>
                             <button className="btn btn-ghost btn-icon btn-sm" aria-label="Sil" onClick={() => remove(i)}><Trash2 size={14} /></button>
@@ -196,7 +196,7 @@ export function Receipts() {
   return (
     <>
       <PageHeader title="Tahsilatlar" description="Firmalardan gelen ödemeler cari bakiyeden düşülür. Firma ödemeleri takibi Excel’inizi doğrudan içe aktarabilirsiniz."
-        actions={<><ExcelMenu sheet="receipts" />{<FinanceActions base="/finance/receipts" label="Yeni Tahsilat" onNew={() => setEdit({})}
+        actions={<><ExcelMenu sheet="receipts" />{<FinanceActions editPerm="receipts.edit" base="/finance/receipts" label="Yeni Tahsilat" onNew={() => setEdit({})}
           exportFn={() => exportReceiptsXlsx(sorted, (r) => r.payerName).catch(() => toast('Excel oluşturulamadı.', 'error'))} />}</>} />
       <div className="grid grid-3" style={{ marginBottom: 20 }}>
         <StatCard label="Tahsilat toplamı (filtre)" value={fmtMoney(total)} icon={<Wallet size={18} />} tone="success" meta={`${filtered.length} ödeme`} />
@@ -237,7 +237,7 @@ export function Receipts() {
                   <SortTh k="date" sort={sort} toggle={toggle}>Ödeme tarihi</SortTh>
                   <SortTh k="account" sort={sort} toggle={toggle}>Ödenen hesap</SortTh>
                   <th>Açıklama</th>
-                  {can('payments.edit') && <th aria-label="İşlemler" />}
+                  {can('receipts.edit') && <th aria-label="İşlemler" />}
                 </tr></thead>
                 <tbody>
                   {pg.slice.map((r) => {
@@ -253,7 +253,7 @@ export function Receipts() {
                         <td className="num nowrap">{fmtDate(r.date)}</td>
                         <td>{r.account ?? <span className="subtle">—</span>}</td>
                         <td className="muted">{r.note ?? ''}</td>
-                        {can('payments.edit') && (
+                        {can('receipts.edit') && (
                           <td className="right nowrap">
                             <button className="btn btn-ghost btn-icon btn-sm" aria-label="Düzenle" onClick={() => setEdit({ item: r })}><Pencil size={14} /></button>
                             <button className="btn btn-ghost btn-icon btn-sm" aria-label="Sil" onClick={() => remove(r)}><Trash2 size={14} /></button>

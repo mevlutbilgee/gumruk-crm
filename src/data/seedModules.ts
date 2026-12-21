@@ -3,7 +3,7 @@
 // kartvizit, iş takibi) için başlangıç verisi ve v9 → v10 geçişi.
 // Geçiş mevcut veriyi korur: müşteri/aday yetkilileri "Kişiler"e taşınır.
 // ---------------------------------------------------------------------------
-import { DEFAULT_CERTIFICATES, DEFAULT_JOB_TYPES, DEFAULT_NOTE_CATEGORIES, NEW_MODULE_DEFAULTS, withJobTemplates } from '@/lib/constants';
+import { expandPermissions, DEFAULT_CERTIFICATES, DEFAULT_JOB_TYPES, DEFAULT_NOTE_CATEGORIES, NEW_MODULE_DEFAULTS, withJobTemplates } from '@/lib/constants';
 import { addDays, today, uid } from '@/lib/utils';
 import type { CalendarEvent, Contact, Database, DocTemplate, Job, Permission, Role, WorkNote } from './types';
 
@@ -196,6 +196,15 @@ export function withNewModulePermissions(rp: Record<Role, Permission[]>): Record
 /** v9 → v10: mevcut veri korunur; yetkililer kişilere taşınır, yeni modüller boş başlar (şablonlar hazır gelir). */
 export function migrateV9(db: Database): Database {
   return { ...db, version: 10, ...modulesSeed(db, false), rolePermissions: withNewModulePermissions(db.rolePermissions) };
+}
+
+/** v11 → v12: yetkiler rolden bağımsız, kullanıcı bazında; her kullanıcıya kendi sekme yetkileri yazılır. */
+export function migrateV11(db: Database): Database {
+  const rolePermissions = Object.fromEntries((Object.entries(db.rolePermissions) as [Role, Permission[]][]).map(([r, l]) => [r, expandPermissions(l)])) as Record<Role, Permission[]>;
+  return {
+    ...db, version: 12, rolePermissions,
+    users: db.users.map((u) => (u.role === 'admin' ? u : { ...u, permissions: expandPermissions(u.permissions ?? rolePermissions[u.role] ?? []) })),
+  };
 }
 
 /** v10 → v11: sertifika tanımları veritabanına taşınır; iş türlerine Excel şablonları (DİİB revize, diğer işler) eklenir. */

@@ -9,7 +9,7 @@ import type {
   ServicePackage, Subscription, Task, User,
 } from './types';
 
-export const DB_VERSION = 11;
+export const DB_VERSION = 12;
 
 function mulberry32(a: number) {
   return () => {

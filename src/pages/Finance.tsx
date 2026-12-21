@@ -59,7 +59,7 @@ export default function Finance() {
         actions={<>
           <ExcelMenu sheet="balance" />
           {can('export.data') && <button className="btn btn-secondary" onClick={() => exportBalancesXlsx(sorted, asOf).catch(() => toast('Excel oluşturulamadı.', 'error'))}><FileSpreadsheet size={16} /> Excel</button>}
-          {can('payments.edit') && <>
+          {(can('invoices.edit') || can('receipts.edit')) && <>
             <Link to="/finance/invoices/import" className="btn btn-secondary"><Upload size={16} /> Fatura içe aktar</Link>
             <Link to="/finance/receipts/import" className="btn btn-secondary"><Upload size={16} /> Ödeme içe aktar</Link>
           </>}
@@ -117,7 +117,7 @@ export default function Finance() {
                       <td className="num nowrap">{fmtDate(a.lastInvoice)}</td>
                       <td className="num nowrap">{fmtDate(a.lastPayment)}</td>
                       <td className="right" onClick={(e) => e.stopPropagation()}>
-                        {!a.customerId && can('payments.edit') && <button className="btn btn-ghost btn-sm" onClick={() => setLinking(a)}><Link2 size={14} /> Bağla</button>}
+                        {!a.customerId && (can('invoices.edit') || can('receipts.edit')) && <button className="btn btn-ghost btn-sm" onClick={() => setLinking(a)}><Link2 size={14} /> Bağla</button>}
                       </td>
                     </tr>
                   ))}

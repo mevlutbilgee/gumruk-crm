@@ -6,7 +6,7 @@
 // ---------------------------------------------------------------------------
 import { useRef, useSyncExternalStore } from 'react';
 import { DB_VERSION, createSeed, migrateV7, migrateV8 } from './seed';
-import { migrateV10, migrateV9 } from './seedModules';
+import { migrateV10, migrateV11, migrateV9 } from './seedModules';
 import type {
   Activity, AuditEntry, AutomationKind, Customer, Database, EmailAutomation, EmailCampaign, EmailLog, EmailTemplate, MessageAudience, Invoice, Lead, NotificationSettings, Payment, Permission, Receipt, Role,
   ServicePackage, Task, User, CompanySettings, BusinessCard, CertificateDef, CalendarEvent, Contact, DocTemplate, Employment, EntityRef, Job, JobComment, SalesDocument, StoredFile, WorkNote,
@@ -33,10 +33,12 @@ export function upgradeDatabase(db: Database): Database | null {
   // v8: aday takip alanları + fatura/tahsilat (cari) kayıtları; mevcut veri korunur.
   // v10: kişiler, takvim, notlar, dosyalar, teklif/sözleşme, kartvizit, iş takibi
   // v11: sertifika tanımları ve iş türü şablonları
-  if (db.version === 10) return migrateV10(db);
-  if (db.version === 9) return migrateV10(migrateV9(db));
-  if (db.version === 8) return migrateV10(migrateV9(migrateV8(db)));
-  if (db.version === 7) return migrateV10(migrateV9(migrateV8(migrateV7(db))));
+  // v12: kullanıcı bazlı sekme yetkileri
+  if (db.version === 11) return migrateV11(db);
+  if (db.version === 10) return migrateV11(migrateV10(db));
+  if (db.version === 9) return migrateV11(migrateV10(migrateV9(db)));
+  if (db.version === 8) return migrateV11(migrateV10(migrateV9(migrateV8(db))));
+  if (db.version === 7) return migrateV11(migrateV10(migrateV9(migrateV8(migrateV7(db)))));
   // v6 ve öncesi: hizmet kataloğu değişti; demo verisi yeniden üretilir.
   return null;
 }
@@ -46,7 +48,7 @@ function load(): Database {
     const raw = localStorage.getItem(KEY);
     if (raw) { const db = upgradeDatabase(JSON.parse(raw) as Database); if (db) return db; }
   } catch { /* yoksay */ }
-  return createSeed();
+  return migrateV11(createSeed());
 }
 
 let state: Database = load();
@@ -239,7 +241,7 @@ export const actions = {
     listeners.forEach((l) => l());
   },
   resetDemo() {
-    state = createSeed();
+    state = migrateV11(createSeed());
     persist();
     listeners.forEach((l) => l());
   },
@@ -532,7 +534,7 @@ export const actions = {
     if (!exists) {
       actions.logEmail({
         to: [u.email], kind: 'invite', subject: `${state.company.name} CRM davetiyesi`,
-        html: `<p>Merhaba ${u.name},</p><p>${state.company.name} CRM paneline <b>${u.role}</b> rolüyle davet edildiniz.</p><p>Giriş için bağlantı: <a href="#">Panele git</a></p>`,
+        html: `<p>Merhaba ${u.name},</p><p>${state.company.name} CRM paneline davet edildiniz. Erişebileceğiniz bölümler yöneticiniz tarafından belirlenmiştir.</p><p>Giriş için bağlantı: <a href="#">Panele git</a></p>`,
       });
     }
     return { ok: true };

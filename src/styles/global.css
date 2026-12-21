@@ -1257,3 +1257,10 @@ a.cert-badge:hover { background: color-mix(in srgb, var(--cert) 20%, transparent
 .cert-row:last-child { border-bottom: 0; }
 .cert-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
 .popover--excel { max-width: calc(100vw - 16px); }
+/* Sekme bazlı yetki tablosu */
+.perm-matrix.is-disabled { opacity: .55; }
+.perm-table td, .perm-table th { padding-top: 7px; padding-bottom: 7px; }
+.perm-col { text-align: center; width: 150px; }
+.perm-col input[type=checkbox], .perm-col__head input { width: 17px; height: 17px; accent-color: var(--primary); cursor: pointer; vertical-align: middle; }
+.perm-col__head { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; white-space: nowrap; }
+.perm-cell { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11.5px; }

@@ -1,22 +1,20 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { BellRing, Building, Database, Eye, FileClock, FileSpreadsheet, Mail, RotateCcw, Save, Send, ShieldCheck, Upload, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BellRing, Building, Database, Eye, FileClock, FileSpreadsheet, Mail, RotateCcw, Save, Send, Upload, X } from 'lucide-react';
 import { actions, getDb, upgradeDatabase, useDb, usePermissions } from '@/data/store';
 import { ExcelMenu, ImportModal, allSheets } from '@/components/ExcelMenu';
 import { downloadWorkbook } from '@/lib/sheets';
 import { getBlob, putBlob, storageEstimate } from '@/lib/fileStore';
 import { fmtSize } from '@/lib/files';
-import { ALL_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS as DEFAULTS, PERMISSION_GROUPS, ROLE_LABELS } from '@/lib/constants';
 import { buildDigest } from '@/lib/digest';
 import { cx, fmtDateTime, timeAgo } from '@/lib/utils';
 import { toEmailHtml } from '@/lib/messaging';
-import type { CompanySettings, EmailLog, NotificationSettings, Role } from '@/data/types';
+import type { CompanySettings, EmailLog, NotificationSettings } from '@/data/types';
 import { Avatar, Badge, EmptyState, Field, Modal, PageHeader, Pagination, Segmented, Switch, useConfirm, usePagination, useToast } from '@/components/ui';
 
-type Tab = 'notifications' | 'emails' | 'roles' | 'company' | 'audit' | 'data';
+type Tab = 'notifications' | 'emails' | 'company' | 'audit' | 'data';
 const TABS: { k: Tab; label: string; icon: JSX.Element }[] = [
   { k: 'notifications', label: 'Bildirimler', icon: <BellRing size={15} /> },
   { k: 'emails', label: 'E-posta Kayıtları', icon: <Mail size={15} /> },
-  { k: 'roles', label: 'Roller & Yetkiler', icon: <ShieldCheck size={15} /> },
   { k: 'company', label: 'Firma Bilgileri', icon: <Building size={15} /> },
   { k: 'audit', label: 'Denetim Kaydı', icon: <FileClock size={15} /> },
   { k: 'data', label: 'Veri', icon: <Database size={15} /> },
@@ -32,7 +30,6 @@ export default function SettingsPage() {
       </div>
       {tab === 'notifications' && <NotificationsTab />}
       {tab === 'emails' && <EmailsTab />}
-      {tab === 'roles' && <RolesTab />}
       {tab === 'company' && <CompanyTab />}
       {tab === 'audit' && <AuditTab />}
       {tab === 'data' && <DataTab />}
@@ -165,44 +162,6 @@ function EmailsTab() {
         {view?.error && <div className="callout tone-danger" style={{ marginBottom: 12 }}>Gönderim hatası: {view.error}</div>}
         {view && <iframe className="email-frame" title="e-posta" srcDoc={view.html ?? toEmailHtml(view.text ?? '', company)} />}
       </Modal>
-    </div>
-  );
-}
-
-function RolesTab() {
-  const toast = useToast();
-  const perms = useDb((d) => d.rolePermissions);
-  const users = useDb((d) => d.users);
-  const roles = Object.keys(ROLE_LABELS) as Role[];
-  const toggle = (r: Role, p: (typeof ALL_PERMISSIONS)[number]) => {
-    const cur = perms[r];
-    actions.setRolePermissions(r, cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]);
-  };
-  return (
-    <div className="card">
-      <div className="card__head"><div><h3>Rol Yetki Matrisi</h3><div className="subtle">Değişiklikler anında uygulanır. Yönetici rolü her zaman tam yetkilidir.</div></div>
-        <button className="btn btn-secondary btn-sm" onClick={() => { roles.forEach((r) => r !== 'admin' && actions.setRolePermissions(r, [...(DEFAULTS[r] ?? [])])); toast('Varsayılan yetkiler yüklendi.'); }}><RotateCcw size={14} /> Varsayılana dön</button>
-      </div>
-      <div className="table-wrap">
-        <table className="table perm-table table-compact">
-          <thead><tr><th>Yetki</th>{roles.map((r) => <th key={r}>{ROLE_LABELS[r]}<div style={{ textTransform: 'none', fontWeight: 500 }}>{users.filter((u) => u.role === r).length} kişi</div></th>)}</tr></thead>
-          <tbody>
-            {PERMISSION_GROUPS.map((g) => (
-              <Fragment key={g.group}>
-                <tr className="group-row"><td colSpan={roles.length + 1}>{g.group}</td></tr>
-                {g.items.map((it) => (
-                  <tr key={it.key}>
-                    <td>{it.label}<div className="subtle" style={{ fontFamily: 'ui-monospace, monospace', fontSize: 11 }}>{it.key}</div></td>
-                    {roles.map((r) => (
-                      <td key={r}><input type="checkbox" style={{ width: 16, height: 16, accentColor: 'var(--primary)' }} checked={r === 'admin' || perms[r].includes(it.key)} disabled={r === 'admin'} onChange={() => toggle(r, it.key)} /></td>
-                    ))}
-                  </tr>
-                ))}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
-      </div>
     </div>
   );
 }

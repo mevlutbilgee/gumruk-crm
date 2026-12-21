@@ -23,7 +23,7 @@ export default function AccountStatement({ account, customerId, name, asOf, onAs
   const toast = useToast();
   const [edit, setEdit] = useState<Edit>(null);
   const [linking, setLinking] = useState(false);
-  const canEdit = can('payments.edit');
+  const canEdit = can('invoices.edit') || can('receipts.edit');
   const rows = useMemo(() => (account ? buildStatement(account) : []), [account]);
   const a = account ?? { opening: 0, invoiced: 0, paid: 0, balance: 0, invoices: [], receipts: [], names: [], key: '', name };
 

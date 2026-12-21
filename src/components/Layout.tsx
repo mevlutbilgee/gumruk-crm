@@ -6,7 +6,6 @@ import {
 } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
 import { DATA_MODE } from '@/data/supabase';
-import { ROLE_LABELS } from '@/lib/constants';
 import { addDays, cx, fmtMoney, matches, relativeDays, today } from '@/lib/utils';
 import type { Permission } from '@/data/types';
 import { Avatar } from './ui';
@@ -71,14 +70,14 @@ export default function Layout() {
       { to: '/cards', label: 'Kartvizitler', icon: <IdCard size={18} />, perm: 'cards.manage' },
     ],
     [
-      { to: '/finance', label: 'Cari Bakiye', icon: <Scale size={18} />, perm: 'payments.view' },
-      { to: '/finance/invoices', label: 'Faturalar', icon: <FileText size={18} />, perm: 'payments.view' },
-      { to: '/finance/receipts', label: 'Tahsilatlar', icon: <Wallet size={18} />, perm: 'payments.view' },
+      { to: '/finance', label: 'Cari Bakiye', icon: <Scale size={18} />, perm: 'balance.view' },
+      { to: '/finance/invoices', label: 'Faturalar', icon: <FileText size={18} />, perm: 'invoices.view' },
+      { to: '/finance/receipts', label: 'Tahsilatlar', icon: <Wallet size={18} />, perm: 'receipts.view' },
       { to: '/payments', label: 'Ödeme Planı', icon: <CalendarClock size={18} />, perm: 'payments.view', count: overdueCount, alert: overdueCount > 0 },
     ],
     [
       { to: '/packages', label: 'Hizmet Paketleri', icon: <Package size={18} />, perm: 'packages.view' },
-      { to: '/certificates', label: 'Sertifikalar', icon: <Award size={18} />, perm: 'reports.view' },
+      { to: '/certificates', label: 'Sertifikalar', icon: <Award size={18} />, perm: 'certificates.view' },
       { to: '/notes', label: 'Çalışma Notları', icon: <NotebookPen size={18} />, perm: 'notes.view' },
       { to: '/reports', label: 'Raporlar', icon: <BarChart3 size={18} />, perm: 'reports.view' },
     ],
@@ -299,7 +298,7 @@ function UserMenu() {
         <Avatar name={user.name} />
         <span style={{ textAlign: 'left', lineHeight: 1.2 }} className="hide-sm">
           <div className="strong" style={{ fontSize: 13, color: 'var(--text)' }}>{user.name}</div>
-          <div className="subtle" style={{ fontSize: 11.5 }}>{ROLE_LABELS[user.role]}</div>
+          <div className="subtle" style={{ fontSize: 11.5 }}>{user.role === 'admin' ? 'Yönetici (tam yetki)' : user.title || 'Kullanıcı'}</div>
         </span>
         <ChevronDown size={14} />
       </button>

@@ -93,7 +93,7 @@ export default function CustomerDetail() {
           <div className="profile__stat"><div className="v">{fmtMoney(mrr)}</div><div className="l">Aylık değer (MRR)</div></div>
           <div className="profile__stat"><div className="v">{fmtMoney(mrr * 12)}</div><div className="l">Yıllık değer</div></div>
           <div className="profile__stat"><div className="v text-success">{fmtMoney(account?.paid ?? paid)}</div><div className="l">Toplam tahsilat</div></div>
-          {can('payments.view') && <div className="profile__stat"><button className="link-btn" onClick={() => setTab('account')}><div className={cx('v', (account?.balance ?? 0) > 0.009 && 'text-danger')}>{fmtMoney(account?.balance ?? 0)}</div></button><div className="l">Cari bakiye</div></div>}
+          {can('balance.view') && <div className="profile__stat"><button className="link-btn" onClick={() => setTab('account')}><div className={cx('v', (account?.balance ?? 0) > 0.009 && 'text-danger')}>{fmtMoney(account?.balance ?? 0)}</div></button><div className="l">Cari bakiye</div></div>}
           <div className="profile__stat"><div className={cx('v', overdue.length > 0 && 'text-danger')}>{fmtMoney(overdue.reduce((a, p) => a + p.amount, 0))}</div><div className="l">Geciken ({overdue.length})</div></div>
           <div className="profile__stat"><div className="v">{next ? fmtDate(next.dueDate) : '—'}</div><div className="l">Sonraki ödeme {next ? `· ${fmtMoney(next.amount)}` : ''}</div></div>
         </div>
@@ -109,7 +109,7 @@ export default function CustomerDetail() {
           ...(can('jobs.view') ? [['jobs', 'İşler', counts.jobs] as const] : []),
           ...(can('documents.view') ? [['docs', 'Teklif & Sözleşme', counts.docs] as const] : []),
           ...(can('files.view') ? [['files', 'Dosyalar', counts.files] as const] : []),
-          ...(can('payments.view') ? [['account', 'Cari Hesap', (account?.invoices.length ?? 0) + (account?.receipts.length ?? 0)] as const] : []),
+          ...(can('balance.view') ? [['account', 'Cari Hesap', (account?.invoices.length ?? 0) + (account?.receipts.length ?? 0)] as const] : []),
           ['payments', 'Ödeme Planı', payments.length],
         ] as const).map(([k, l, n]) => (
           <button key={k} className={cx('tab', tab === k && 'active')} onClick={() => setTab(k)}>{l}{n !== undefined && <span className="count">{n}</span>}</button>

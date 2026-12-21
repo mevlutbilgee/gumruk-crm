@@ -43,7 +43,14 @@ export type Permission =
   | 'cards.manage'
   | 'jobs.view'
   | 'jobs.manage'
-  | 'routes.view';
+  | 'routes.view'
+  | 'balance.view'
+  | 'invoices.view'
+  | 'invoices.edit'
+  | 'receipts.view'
+  | 'receipts.edit'
+  | 'certificates.view'
+  | 'certificates.manage';
 
 export interface User {
   id: ID;

@@ -8,7 +8,7 @@ import type { CellValue } from 'exceljs';
 import type { Database, EntityRef, Permission } from '@/data/types';
 import { getDb, type ImportColl } from '@/data/store';
 import {
-  CERT_GROUPS, CONTACT_KINDS, CUSTOMER_STATUS, CYCLE_LABELS, DOC_STATUS, EVENT_KINDS, LEAD_SOURCES, LEAD_STAGES, MOODS, PAYMENT_METHODS, PRIORITY, ROLE_LABELS,
+  CERT_GROUPS, CONTACT_KINDS, CUSTOMER_STATUS, CYCLE_LABELS, DOC_STATUS, EVENT_KINDS, LEAD_SOURCES, LEAD_STAGES, MOODS, PAYMENT_METHODS, PRIORITY, permissionsToText, textToPermissions,
 } from './constants';
 import { buildAccounts } from './finance';
 import { parseFlexibleDate, parseFlexibleNumber } from './bulk';
@@ -345,7 +345,7 @@ export function buildSheets(): SheetDef[] {
       validate: (x) => (!x.fullName ? 'Ad soyad boş.' : null),
     }),
     {
-      key: 'balance', title: 'Cari Bakiye', perm: 'payments.view', readOnly: true,
+      key: 'balance', title: 'Cari Bakiye', perm: 'balance.view', readOnly: true,
       hint: 'Faturalar ve tahsilatlardan hesaplanır; değiştirmek için Faturalar / Tahsilatlar sayfalarını düzenleyin.',
       build: (db) => ({
         headers: ['Alıcı Adı', 'Devir', 'Fatura Toplamı', 'Ödeme Toplamı', 'Bakiye', 'Son fatura', 'Son ödeme'],
@@ -354,7 +354,7 @@ export function buildSheets(): SheetDef[] {
       }),
     },
     recordSheet({
-      key: 'invoices', title: 'Faturalar', perm: 'payments.view', editPerm: 'payments.edit', coll: 'invoices',
+      key: 'invoices', title: 'Faturalar', perm: 'invoices.view', editPerm: 'invoices.edit', coll: 'invoices',
       rows: (db) => db.invoices,
       cols: [{ h: 'Fatura No', get: (x) => x.invoiceNo, set: (x, v) => { x.invoiceNo = v; } }, choice('Tür', 'kind', { invoice: 'Fatura', opening: 'Devir' }),
         { h: 'Alıcı Adı', get: (x) => x.buyerName, set: (x, v, { db }) => { if (!v) return 'Alıcı adı boş olamaz.'; if (foldKey(v) !== foldKey(x.buyerName)) { x.buyerName = v; const r = findCompany(db, v); x.customerId = r?.type === 'customer' ? r.id : undefined; } } },
@@ -364,7 +364,7 @@ export function buildSheets(): SheetDef[] {
       validate: (x) => (!x.buyerName ? 'Alıcı adı boş.' : x.kind === 'invoice' && !x.invoiceNo ? 'Fatura no boş.' : null),
     }),
     recordSheet({
-      key: 'receipts', title: 'Tahsilatlar', perm: 'payments.view', editPerm: 'payments.edit', coll: 'receipts',
+      key: 'receipts', title: 'Tahsilatlar', perm: 'receipts.view', editPerm: 'receipts.edit', coll: 'receipts',
       rows: (db) => db.receipts,
       cols: [{ h: 'Firma', get: (x) => x.payerName, set: (x, v, { db }) => { if (!v) return 'Firma boş olamaz.'; if (foldKey(v) !== foldKey(x.payerName)) { x.payerName = v; const r = findCompany(db, v); x.customerId = r?.type === 'customer' ? r.id : undefined; } } },
         { h: 'Eşleşen müşteri', get: (x, db) => db.customers.find((c) => c.id === x.customerId)?.companyName ?? '' },
@@ -392,7 +392,7 @@ export function buildSheets(): SheetDef[] {
       finalize: (x) => { x.description ??= ''; x.color ??= '#4f46e5'; x.active ??= true; },
     }),
     {
-      key: 'certificates', title: 'Sertifikalar', perm: 'reports.view', editPerm: 'customers.edit',
+      key: 'certificates', title: 'Sertifikalar', perm: 'certificates.view', editPerm: 'certificates.manage',
       build: (db) => ({
         headers: ['Kod', 'Kısa ad', 'Tam adı', 'Grup', 'Renk', 'Açıklama', 'Müşteri sayısı', 'Potansiyel sayısı'],
         rows: db.certificates.map((c) => [c.code, c.short, c.name, c.group, c.color, c.description, db.customers.filter((x) => x.certificates?.includes(c.code)).length, db.leads.filter((x) => x.certificates?.includes(c.code)).length]),
@@ -426,10 +426,19 @@ export function buildSheets(): SheetDef[] {
     }),
     recordSheet({
       key: 'users', title: 'Kullanıcılar', perm: 'users.manage', editPerm: 'users.manage', coll: 'users',
-      hint: 'Şifreler dışa aktarılmaz. Yeni kullanıcı Kullanıcılar sayfasından şifreyle eklenir; burada mevcutlar güncellenir.',
+      hint: 'Şifreler dışa aktarılmaz. Yetkili sekmeler “Müşteriler (düzenle, sil); Kişiler” biçiminde yazılır. Yeni kullanıcı Kullanıcılar sayfasından eklenir.',
       rows: (db) => db.users,
       cols: [text('Ad soyad', 'name', { required: true }), { h: 'E-posta', get: (x) => x.email }, text('Telefon', 'phone'), text('Ünvan', 'title'),
-        { h: 'Rol', get: (x) => ROLE_LABELS[x.role as 'admin'], set: (x, v) => { if (x.id === 'u_admin') return; const m = Object.entries(ROLE_LABELS).find(([k, l]) => foldKey(l) === foldKey(v) || k === v); if (!m) return `Rol “${v}” tanınmadı.`; x.role = m[0]; } },
+        { h: 'Tam yetki', get: (x) => yes(x.role === 'admin'), set: (x, v) => {
+          if (x.id === 'u_admin' || !v) return;
+          if (isYes(v) && x.role !== 'admin') { x.role = 'admin'; delete x.permissions; }
+          else if (!isYes(v) && x.role === 'admin') { x.role = 'sales'; x.permissions = x.permissions ?? []; }
+        } },
+        { h: 'Yetkili sekmeler', get: (x) => (x.role === 'admin' ? 'Tümü' : permissionsToText(x.permissions)), set: (x, v) => {
+          if (x.role === 'admin' || foldKey(v) === foldKey('Tümü')) return;
+          const r = textToPermissions(v); x.permissions = r.perms;
+          if (r.unknown.length) return `Tanınmayan sekme: ${r.unknown.join(', ')}`;
+        } },
         { h: 'Aktif', get: (x) => yes(x.active), set: (x, v) => { if (x.id !== 'u_admin' && v) x.active = isYes(v); } }],
     }),
     {

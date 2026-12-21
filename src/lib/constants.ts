@@ -90,6 +90,15 @@ export const PERMISSION_GROUPS: { group: string; items: { key: Permission; label
   { group: 'Finans', items: [
     { key: 'payments.view', label: 'Ödemeleri görüntüle' },
     { key: 'payments.edit', label: 'Tahsilat işle' },
+    { key: 'balance.view', label: 'Cari bakiyeyi görüntüle' },
+    { key: 'invoices.view', label: 'Faturaları görüntüle' },
+    { key: 'invoices.edit', label: 'Fatura ekle / düzenle' },
+    { key: 'receipts.view', label: 'Tahsilatları görüntüle' },
+    { key: 'receipts.edit', label: 'Tahsilat ekle / düzenle' },
+  ] },
+  { group: 'Sertifikalar', items: [
+    { key: 'certificates.view', label: 'Görüntüle' },
+    { key: 'certificates.manage', label: 'Ekle / düzenle / sil' },
   ] },
   { group: 'Hizmet Paketleri', items: [
     { key: 'packages.view', label: 'Görüntüle' },
@@ -134,6 +143,87 @@ export const PERMISSION_GROUPS: { group: string; items: { key: Permission; label
 ];
 
 export const ALL_PERMISSIONS: Permission[] = PERMISSION_GROUPS.flatMap((g) => g.items.map((i) => i.key));
+
+/**
+ * Kullanıcı yetkileri menü sekmesi bazında, onay kutularıyla atanır.
+ * Her satır bir menü sekmesi: görüntüleme, ekleme/düzenleme ve silme yetkileri ayrı işaretlenir.
+ */
+export interface MenuPermRow { label: string; view: Permission; edit?: Permission[]; del?: Permission; editLabel?: string; hint?: string }
+export const MENU_PERMISSIONS: { section: string; rows: MenuPermRow[] }[] = [
+  { section: 'Ana Menü', rows: [
+    { label: 'Gösterge Paneli', view: 'dashboard.view' },
+    { label: 'Müşteriler', view: 'customers.view', edit: ['customers.create', 'customers.edit'], del: 'customers.delete' },
+    { label: 'Potansiyel Müşteriler', view: 'leads.view', edit: ['leads.create', 'leads.edit'], del: 'leads.delete' },
+    { label: 'Kişiler', view: 'contacts.view', edit: ['contacts.manage'], editLabel: 'Ekle / düzenle / sil' },
+    { label: 'Takvim', view: 'calendar.view', edit: ['calendar.manage'] },
+    { label: 'Yapılacaklar', view: 'tasks.view', edit: ['tasks.manage'] },
+    { label: 'İş Takibi', view: 'jobs.view', edit: ['jobs.manage'], editLabel: 'İş aç / görevlendir / düzenle' },
+    { label: 'Teklif & Sözleşme', view: 'documents.view', edit: ['documents.manage'] },
+  ] },
+  { section: 'Saha & İletişim', rows: [
+    { label: 'Toplu E-posta', view: 'messages.send', hint: 'Görüntüleyen e-posta gönderebilir' },
+    { label: 'Harita & Rota', view: 'routes.view' },
+    { label: 'Kartvizitler', view: 'cards.manage', hint: 'Tarama ve kaydetme dahil' },
+  ] },
+  { section: 'Finans', rows: [
+    { label: 'Cari Bakiye', view: 'balance.view' },
+    { label: 'Faturalar', view: 'invoices.view', edit: ['invoices.edit'] },
+    { label: 'Tahsilatlar', view: 'receipts.view', edit: ['receipts.edit'] },
+    { label: 'Ödeme Planı', view: 'payments.view', edit: ['payments.edit'], editLabel: 'Ödeme işle' },
+  ] },
+  { section: 'Hizmetler & Analiz', rows: [
+    { label: 'Hizmet Paketleri', view: 'packages.view', edit: ['packages.manage'] },
+    { label: 'Sertifikalar', view: 'certificates.view', edit: ['certificates.manage'] },
+    { label: 'Çalışma Notları', view: 'notes.view', edit: ['notes.manage'] },
+    { label: 'Raporlar', view: 'reports.view' },
+  ] },
+  { section: 'Yönetim', rows: [
+    { label: 'Kullanıcılar', view: 'users.manage', hint: 'Kullanıcı ekler ve yetki verir' },
+    { label: 'Ayarlar', view: 'settings.manage' },
+    { label: 'Denetim kaydı', view: 'audit.view' },
+  ] },
+  { section: 'Genel', rows: [
+    { label: 'Dosyalar', view: 'files.view', edit: ['files.manage'], editLabel: 'Yükle / sil' },
+    { label: 'Excel / CSV dışa aktarma', view: 'export.data' },
+  ] },
+];
+
+const foldTr = (v: string) => v.toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
+/** Yetki listesini Excel için okunur metne çevirir: "Müşteriler (düzenle, sil); Kişiler; …" */
+export function permissionsToText(list: Permission[] | undefined): string {
+  const s = new Set(list ?? []);
+  return MENU_PERMISSIONS.flatMap((sec) => sec.rows).filter((r) => s.has(r.view)).map((r) => {
+    const extra = [r.edit && r.edit.every((p) => s.has(p)) ? 'düzenle' : '', r.del && s.has(r.del) ? 'sil' : ''].filter(Boolean);
+    return extra.length ? `${r.label} (${extra.join(', ')})` : r.label;
+  }).join('; ');
+}
+/** Metni yetki listesine çevirir; tanınmayan sekme adlarını döndürür. */
+export function textToPermissions(text: string): { perms: Permission[]; unknown: string[] } {
+  const rows = MENU_PERMISSIONS.flatMap((sec) => sec.rows);
+  const out = new Set<Permission>(); const unknown: string[] = [];
+  for (const part of text.split(/[;\n]+/).map((x) => x.trim()).filter(Boolean)) {
+    const m = part.match(/^(.*?)\s*(?:\((.*)\))?$/);
+    const name = foldTr(m?.[1] ?? part); const extra = foldTr(m?.[2] ?? '');
+    const r = rows.find((x) => foldTr(x.label) === name);
+    if (!r) { unknown.push(part); continue; }
+    out.add(r.view);
+    if (r.edit && /düzenle|duzenle|ekle|edit/.test(extra)) r.edit.forEach((p) => out.add(p));
+    if (r.del && /sil|delete/.test(extra)) { r.edit?.forEach((p) => out.add(p)); out.add(r.del); }
+  }
+  return { perms: [...out], unknown };
+}
+
+/** Eski (birleşik) yetkileri sekme bazlı yetkilere açar: ödeme → cari/fatura/tahsilat, rapor → sertifika. */
+export function expandPermissions(list: Permission[]): Permission[] {
+  const s = new Set(list);
+  if (s.has('payments.view')) ['balance.view', 'invoices.view', 'receipts.view'].forEach((p) => s.add(p as Permission));
+  if (s.has('payments.edit')) ['invoices.edit', 'receipts.edit'].forEach((p) => s.add(p as Permission));
+  if (s.has('reports.view')) s.add('certificates.view');
+  if (s.has('customers.edit') && s.has('certificates.view')) s.add('certificates.manage');
+  // Görüntüleme yetkisi olmayan sekmenin ekleme/düzenleme/silme yetkileri anlamsızdır
+  for (const r of MENU_PERMISSIONS.flatMap((x) => x.rows)) if (!s.has(r.view)) [...(r.edit ?? []), ...(r.del ? [r.del] : [])].forEach((p) => s.delete(p));
+  return [...s];
+}
 
 /** v10 ile gelen modüllerin rollere varsayılan yetkileri (mevcut kurulumlara da eklenir). */
 export const NEW_MODULE_DEFAULTS: Record<'manager' | 'sales' | 'accounting' | 'viewer', Permission[]> = {
@@ -241,7 +331,7 @@ export const DOC_STATUS: Record<'draft' | 'sent' | 'accepted' | 'rejected' | 'si
   expired: { label: 'Süresi doldu', tone: 'warning' },
 };
 
-export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
+const BASE_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   admin: [...ALL_PERMISSIONS],
   manager: ALL_PERMISSIONS.filter((p) => !['users.manage', 'settings.manage'].includes(p)),
   sales: [
@@ -256,6 +346,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   ],
   viewer: ['dashboard.view', 'customers.view', 'leads.view', 'packages.view', 'payments.view', 'tasks.view', ...NEW_MODULE_DEFAULTS.viewer],
 };
+/** Hazır yetki şablonları (kullanıcı eklerken onay kutularını hızlı doldurmak için) */
+export const DEFAULT_ROLE_PERMISSIONS = Object.fromEntries(
+  (Object.entries(BASE_ROLE_PERMISSIONS) as [Role, Permission[]][]).map(([r, l]) => [r, expandPermissions(l)]),
+) as Record<Role, Permission[]>;
 
 export const CYCLE_LABELS: Record<BillingCycle, string> = { monthly: 'Aylık', yearly: 'Yıllık' };
 

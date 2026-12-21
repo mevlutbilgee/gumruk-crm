@@ -17,7 +17,7 @@ export default function Certificates() {
   const leads = useDb((d) => d.leads);
   const certs = useDb((d) => d.certificates);
   const [edit, setEdit] = useState<{ def: CertificateDef; old?: string } | null>(null);
-  const canEdit = can('customers.edit');
+  const canEdit = can('certificates.manage');
   const s = useMemo(() => {
     const has = (x: { certificates?: string[] }) => (x.certificates ?? []).length > 0;
     const certified = customers.filter(has).length;

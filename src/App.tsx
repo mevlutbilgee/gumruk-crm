@@ -63,14 +63,14 @@ export default function App() {
         <Route path="leads/import" element={<Guard perm="leads.create"><BulkImport key="li" entity="leads" mode="import" /></Guard>} />
         <Route path="leads/:id" element={<Guard perm="leads.view"><LeadDetail /></Guard>} />
         <Route path="leads/:id/edit" element={<Guard perm="leads.edit"><LeadForm /></Guard>} />
-        <Route path="finance" element={<Guard perm="payments.view"><Finance /></Guard>} />
-        <Route path="finance/accounts/:key" element={<Guard perm="payments.view"><AccountDetail /></Guard>} />
-        <Route path="finance/invoices" element={<Guard perm="payments.view"><Invoices /></Guard>} />
-        <Route path="finance/invoices/import" element={<Guard perm="payments.edit"><BulkImport key="ii" entity="invoices" mode="import" /></Guard>} />
-        <Route path="finance/invoices/bulk" element={<Guard perm="payments.edit"><BulkImport key="ib" entity="invoices" mode="bulk" /></Guard>} />
-        <Route path="finance/receipts" element={<Guard perm="payments.view"><Receipts /></Guard>} />
-        <Route path="finance/receipts/import" element={<Guard perm="payments.edit"><BulkImport key="ri" entity="receipts" mode="import" /></Guard>} />
-        <Route path="finance/receipts/bulk" element={<Guard perm="payments.edit"><BulkImport key="rb" entity="receipts" mode="bulk" /></Guard>} />
+        <Route path="finance" element={<Guard perm="balance.view"><Finance /></Guard>} />
+        <Route path="finance/accounts/:key" element={<Guard perm="balance.view"><AccountDetail /></Guard>} />
+        <Route path="finance/invoices" element={<Guard perm="invoices.view"><Invoices /></Guard>} />
+        <Route path="finance/invoices/import" element={<Guard perm="invoices.edit"><BulkImport key="ii" entity="invoices" mode="import" /></Guard>} />
+        <Route path="finance/invoices/bulk" element={<Guard perm="invoices.edit"><BulkImport key="ib" entity="invoices" mode="bulk" /></Guard>} />
+        <Route path="finance/receipts" element={<Guard perm="receipts.view"><Receipts /></Guard>} />
+        <Route path="finance/receipts/import" element={<Guard perm="receipts.edit"><BulkImport key="ri" entity="receipts" mode="import" /></Guard>} />
+        <Route path="finance/receipts/bulk" element={<Guard perm="receipts.edit"><BulkImport key="rb" entity="receipts" mode="bulk" /></Guard>} />
         <Route path="payments" element={<Guard perm="payments.view"><Payments /></Guard>} />
         <Route path="packages/bulk" element={<Guard perm="packages.manage"><BulkImport key="pb" entity="packages" mode="bulk" /></Guard>} />
         <Route path="packages/import" element={<Guard perm="packages.manage"><BulkImport key="pi" entity="packages" mode="import" /></Guard>} />
@@ -90,7 +90,7 @@ export default function App() {
         <Route path="jobs/:id" element={<Guard perm="jobs.view"><JobDetail /></Guard>} />
         <Route path="jobs/:id/edit" element={<Guard perm="jobs.manage"><JobForm key="edit" /></Guard>} />
         <Route path="route" element={<Guard perm="routes.view"><RoutePlanner /></Guard>} />
-        <Route path="certificates" element={<Guard perm="reports.view"><Certificates /></Guard>} />
+        <Route path="certificates" element={<Guard perm="certificates.view"><Certificates /></Guard>} />
         <Route path="reports" element={<Guard perm="reports.view"><Reports /></Guard>} />
         <Route path="users" element={<Guard perm="users.manage"><UsersPage /></Guard>} />
         <Route path="messages" element={<Guard perm="messages.send"><Messages /></Guard>} />
