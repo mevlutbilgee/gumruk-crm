@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { CertDocs } from '@/components/CertLookup';
 import { ContactActions, PhoneWithWhatsApp } from '@/components/Contact';
 import { listHref } from '@/lib/hooks';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -150,7 +151,7 @@ export default function CustomerDetail() {
                 <dl className="dl">
                   <dt>Yetkili</dt><dd>{c.contactName}{c.contactTitle ? <div className="subtle">{c.contactTitle}</div> : null}</dd>
                   <dt>Sektör</dt><dd>{c.sector}</dd>
-                  <dt>Sahip olduğu sertifikalar</dt><dd><CertBadges codes={c.certificates} /></dd>
+                  <dt>Sahip olduğu sertifikalar</dt><dd><CertBadges codes={c.certificates} /><CertDocs taxNumber={c.taxNumber} companyName={c.companyName} /></dd>
                   <dt>Vergi no</dt><dd className="num">{c.taxNumber || '—'}</dd>
                   <dt>Vergi dairesi</dt><dd>{c.taxOffice || '—'}</dd>
                   <dt>Adres</dt><dd>{c.address || '—'}</dd>

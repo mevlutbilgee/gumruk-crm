@@ -215,7 +215,7 @@ export function buildSheets(): SheetDef[] {
     recordSheet({
       key: 'leads', title: 'Potansiyel Müşteriler', perm: 'leads.view', editPerm: 'leads.edit', coll: 'leads',
       rows: (db) => db.leads,
-      cols: [text('Müşteri ID', 'leadCode'), text('Firma', 'companyName', { required: true }), ...companyCommon,
+      cols: [text('Müşteri ID', 'leadCode'), text('Firma', 'companyName', { required: true }), text('Vergi No', 'taxNumber'), text('Vergi Dairesi', 'taxOffice'), ...companyCommon,
         choice('Aşama', 'stage', STAGE_LABELS), money('Olasılık %', 'probability', undefined), choice('Kaynak', 'source', LEAD_SOURCES),
         text('Takip durumu', 'followStatus'), text('Planlama', 'planning'), text('Referans', 'reference'),
         date('Son temas', 'lastContactDate'), date('Son görüşme', 'lastMeetingDate'), date('Beklenen kapanış', 'expectedCloseDate'), text('Kayıp nedeni', 'lostReason'), ...location],

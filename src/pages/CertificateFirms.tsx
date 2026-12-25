@@ -5,11 +5,13 @@ import { Award, Building2, Download, FileSpreadsheet, FileText, Pencil, Plus, Se
 import { actions, useDb, usePermissions } from '@/data/store';
 import { Badge, EmptyState, Field, Modal, PageHeader, PackagePill, Pagination, Segmented, SortTh, StatCard, useConfirm, usePagination, useSort, useToast } from '@/components/ui';
 import { ImportModal } from '@/components/ExcelMenu';
-import { FIRM_STATUS, certFirms, countFirms, groupFirms, holdersSheet, normSector, planHolders, registryNow, saveHolders, templateSheets, useRegistry, type CertFirm, type CertHolder, type FirmStatus } from '@/lib/certRegistry';
-import { downloadWorkbook, type ImportPlan, type Row, type SheetDef } from '@/lib/sheets';
+import { FIRM_STATUS, certFirms, countFirms, groupFirms, holdersSheet, normSector, planMinistryBook, saveHolders, templateSheets, useRegistry, type CertFirm, type CertHolder, type FirmStatus } from '@/lib/certRegistry';
+import { downloadWorkbook, type SheetDef } from '@/lib/sheets';
 import { foldKey } from '@/lib/jobSheets';
 import { fmtDate, today, uid } from '@/lib/utils';
 
+/** Listeyi kaydeder, VKN'si listede olan müşteri ve aday kartlarına sertifikayı işler */
+export const applyHolderList = async (code: string, list: CertHolder[]) => { await saveHolders(code, list); actions.syncListCertificates(); };
 const NONE: CertHolder[] = [];
 const usd = (n?: number) => (n === undefined ? '—' : `$${n.toLocaleString('tr-TR', { maximumFractionDigits: 0 })}`);
 const num = (n: number) => n.toLocaleString('tr-TR');
@@ -46,6 +48,8 @@ export default function CertificateFirms() {
 
   const pkgMap = useMemo(() => new Map(packages.map((p) => [p.id, p])), [packages]);
   const firms = useMemo(() => certFirms(list, customers, leads, code), [list, customers, leads, code]);
+  const active = useMemo(() => list.filter((x) => !x.cancelled), [list]);
+  const lastDate = useMemo(() => active.reduce((m, x) => ((x.docDate ?? '') > m ? x.docDate! : m), ''), [active]);
   const counts = useMemo(() => countFirms(firms), [firms]);
   const search = useMemo(() => new Map(firms.map((f) => [f.key, foldKey([f.name, f.taxNumber, f.taxOffice, f.address, ...f.docs.flatMap((d) => [d.docNo, d.companyName])].join(' '))])), [firms]);
   const uniq = (v: string[]) => [...new Set(v.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr'));
@@ -75,11 +79,7 @@ export default function CertificateFirms() {
     key: 'holders', title: cert.short, perm: 'certificates.view', editPerm: 'certificates.manage',
     hint: 'Başlıklar şablondakiyle aynı olmalı. Şablonda olmayan sütunlar da firmanın ek bilgisi olarak saklanır.',
     build: () => holdersSheet([{ code, list }]),
-    plan: () => { throw new Error('planOverride kullanılır'); },
-  };
-  const plan = (rows: Row[]): ImportPlan => {
-    const p = planHolders(registryNow()[code] ?? [], rows);
-    return { ...p, sheet: `${cert.short} belgesine sahip firmalar`, notes: [`Yükleme sonrası listede ${num(groupFirms(p.list).length)} firma, ${num(p.list.length)} belge olacak.`, ...p.notes], apply: () => saveHolders(code, p.list) };
+    plan: () => { throw new Error('bookPlan kullanılır'); },
   };
   const slug = code.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const download = async (name: string, sheets: Parameters<typeof downloadWorkbook>[1]) => {
@@ -114,11 +114,10 @@ export default function CertificateFirms() {
       const d = f.docs[0];
       return {
         companyName: f.name, sector: f.sector, contactName: '', email: '', phone: '', city: f.city, address: f.address || undefined, source: 'other' as const, stage: 'new' as const, probability: 10,
-        interests: [], ownerId: owner || user.id, tags: [`${cert.short} belgesi`], certificates: [code], followStatus: 'Takipte', planning: 'Aranacak', reference: `${cert.short} belge listesi`,
+        taxNumber: f.taxNumber || undefined, taxOffice: f.taxOffice || undefined, interests: [], ownerId: owner || user.id, tags: [`${cert.short} belgesi`], certificates: [code], followStatus: 'Takipte', planning: 'Aranacak', reference: `${cert.short} belge listesi`,
         ...(code === 'DIIB' ? { profile: { hasDiib: true } } : {}),
         notes: [d?.docNo && `Sahip olduğu belge: ${d.docNo}${d.docDate ? ` (${fmtDate(d.docDate)})` : ''}${f.docs.length > 1 ? `, toplam ${f.docs.length} belge` : ''}`,
-          (f.exportUsd || f.importUsd) && `Öngörülen ihracat ${usd(f.exportUsd)}, ithalat ${usd(f.importUsd)}`,
-          f.taxNumber && `Vergi: ${[f.taxOffice, f.taxNumber].filter(Boolean).join(' - ')}`].filter(Boolean).join('\n'),
+          (f.exportUsd || f.importUsd) && `Öngörülen ihracat ${usd(f.exportUsd)}, ithalat ${usd(f.importUsd)}`].filter(Boolean).join('\n'),
       };
     }), 'bulk');
     setPicked(new Set());
@@ -140,7 +139,7 @@ export default function CertificateFirms() {
         <StatCard label="Takipteki aday" value={num(counts.lead)} icon={<Users size={18} />} tone="purple" meta="Potansiyel Müşteriler'de" />
         <StatCard label="Müşteri" value={num(counts.customer)} icon={<Building2 size={18} />}
           meta={unmarked.length > 0 && can('customers.edit') && can('leads.edit') ? <button className="link-btn" onClick={() => void markAll()}>{unmarked.length} CRM kartına {cert.short} belgesini işle →</button> : 'Bu belgeye sahip müşteriler'} />
-        <StatCard label="Belge" value={num(list.length)} icon={<FileText size={18} />} tone="success" meta="Excel'den yüklenen" />
+        <StatCard label="Geçerli belge" value={num(active.length)} icon={<FileText size={18} />} tone="success" meta={[lastDate && `Son belge ${fmtDate(lastDate)}`, list.length > active.length && `${num(list.length - active.length)} iptal`].filter(Boolean).join(' · ') || "Excel'den yüklenen"} />
       </div>
       <div className="card">
         {registry === null ? <EmptyState title="Liste yükleniyor…" /> : firms.length === 0 ? (
@@ -200,8 +199,8 @@ export default function CertificateFirms() {
         </>}
       </div>
 
-      <ImportModal open={importing} onClose={() => setImporting(false)} defs={[def]} planOverride={plan} title={`${cert.short} sahibi firmaları içe aktar`}
-        subtitle="Aynı Belge No'lu kayıtlar güncellenir, diğerleri eklenir. Yeni firmalar bu listeye potansiyel müşteri olarak eklenir; zaten müşteriniz veya adayınız olanlar tek satırda birleşir." />
+      <ImportModal open={importing} onClose={() => setImporting(false)} defs={[def]} bookPlan={(book) => planMinistryBook(book, code, applyHolderList)} title={`${cert.short} sahibi firmaları içe aktar`}
+        subtitle="Bakanlıktan indirdiğiniz dosyayı her ay olduğu gibi yükleyin. Mevcut firmalar kalır ve tekrar açılmaz (Belge No, yoksa vergi no ile eşleşir); yalnızca yeniler eklenir." />
 
       <Modal open={!!opened && !edit} onClose={() => setOpenKey('')} size="lg" title={opened?.name ?? ''} subtitle={opened ? [opened.taxOffice, opened.taxNumber].filter(Boolean).join(' · ') : undefined}
         footer={opened && <>

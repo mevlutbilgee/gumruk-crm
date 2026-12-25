@@ -32,7 +32,7 @@ export default function BulkImport({ entity, mode }: { entity: Entity; mode: 'bu
   const packages = useDb((d) => d.packages);
   const users = useDb((d) => d.users);
   const names = useDb((d) => (entity === 'customers' ? d.customers : entity === 'leads' ? d.leads : []).map((x) => x.companyName));
-  const taxNumbers = useDb((d) => d.customers.map((c) => c.taxNumber));
+  const taxNumbers = useDb((d) => [...d.customers, ...d.leads].map((c) => c.taxNumber ?? ''));
   const customers = useDb((d) => d.customers);
   const leadCodes = useDb((d) => (entity === 'leads' ? d.leads.map((l) => l.leadCode ?? '') : []));
   const invoices = useDb((d) => d.invoices);

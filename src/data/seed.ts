@@ -9,7 +9,7 @@ import type {
   ServicePackage, Subscription, Task, User,
 } from './types';
 
-export const DB_VERSION = 12;
+export const DB_VERSION = 13;
 
 function mulberry32(a: number) {
   return () => {
@@ -231,14 +231,10 @@ export function createSeed(): Database {
 /** Demo müşteri/adaylarına sektöre uygun sertifikalar atar (deterministik). */
 export function assignSeedCertificates(customers: Customer[], leads: Lead[]) {
   const r = mulberry32(777);
-  const sectorCerts: Record<string, string[]> = {
-    'Gıda': ['ISO22000', 'HELAL', 'TSE'], 'Tarım': ['ISO22000', 'HELAL'], 'Elektronik': ['CE', 'TSE', 'ISO27001'],
-    'Makine': ['CE', 'TSE'], 'Medikal': ['CE', 'ISO9001'], 'Kimya': ['ISO14001'], 'Enerji': ['ISO14001', 'CE'],
-    'E-ticaret': ['ISO27001'], 'Lojistik': ['ISO27001', 'IG', 'IA'], 'Otomotiv Yan Sanayi': ['CE', 'ISO14001'],
-  };
+  const sectorCerts: Record<string, string[]> = { 'Lojistik': ['IG', 'IA', 'OKSB'], 'Tekstil': ['HIIB', 'VRHIB'], 'Makine': ['VRHIB', 'YISTB'], 'Otomotiv Yan Sanayi': ['HIIB', 'OKSB'], 'Kimya': ['OKSB'], 'Elektronik': ['VRHIB'] };
   const certsFor = (sector: string, strength: number) => {
     const out = new Set<string>();
-    if (r() < 0.55 * strength) out.add('ISO9001');
+    if (r() < 0.3 * strength) out.add('OKSB');
     if (r() < 0.3 * strength) out.add('YYS');
     if (r() < 0.35 * strength) out.add('OI');
     if (r() < 0.12 * strength) out.add('IG');

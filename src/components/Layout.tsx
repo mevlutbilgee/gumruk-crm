@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { loadRegistry } from '@/lib/certRegistry';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Award, BarChart3, Bell, Briefcase, Building2, CalendarClock, CalendarDays, CheckSquare, ChevronDown, Contact as ContactIcon, FileSignature, FileText,
@@ -51,6 +52,8 @@ export default function Layout() {
     return () => { document.body.style.overflow = ''; };
   }, [mobileOpen]);
   useEffect(() => { actions.runScheduler(); }, []);
+  // Sertifika listeleri VKN sorgusu için hazır olsun
+  useEffect(() => { void loadRegistry().catch(() => undefined); }, []);
 
   const T = today();
   const overdueCount = useDb((d) => d.payments.filter((p) => p.status === 'pending' && p.dueDate < T).length);

@@ -20,25 +20,28 @@ export const CITIES = [
   'Tekirdağ', 'Tokat', 'Trabzon', 'Tunceli', 'Uşak', 'Van', 'Yalova', 'Yozgat', 'Zonguldak',
 ];
 
-/** Dış ticaret firmalarının sahip olabileceği sertifika / statüler. */
+/** Ticaret Bakanlığı'nın gümrük ve ihracat tarafında verdiği belge / statüler. */
 export const DEFAULT_CERTIFICATES: CertificateDef[] = [
-  { code: 'YYS', short: 'YYS (AEO)', name: 'Yetkilendirilmiş Yükümlü Sertifikası', group: 'Gümrük', color: '#2563eb', description: 'Gümrük işlemlerinde basitleştirme ve güvenlik kolaylıkları sağlayan AEO statüsü.' },
-  { code: 'OI', short: 'Onaylanmış İhracatçı', name: 'Onaylanmış İhracatçı Statüsü', group: 'Gümrük', color: '#0891b2', description: 'Menşe beyanını fatura üzerinde yapabilme yetkisi.' },
-  { code: 'IG', short: 'İzinli Gönderici', name: 'İzinli Gönderici Statüsü', group: 'Gümrük', color: '#7c3aed', description: 'Transit rejimde eşyayı kendi tesisinden gönderebilme yetkisi.' },
-  { code: 'IA', short: 'İzinli Alıcı', name: 'İzinli Alıcı Statüsü', group: 'Gümrük', color: '#9333ea', description: 'Transit eşyayı kendi tesisinde teslim alabilme yetkisi.' },
-  { code: 'DIIB', short: 'DİİB', name: 'Dahilde İşleme İzin Belgesi', group: 'Gümrük', color: '#0d9488', description: 'İhracat amaçlı ithalatta vergisiz girdi temini.' },
-  { code: 'ISO9001', short: 'ISO 9001', name: 'ISO 9001 Kalite Yönetim Sistemi', group: 'Kalite', color: '#16a34a', description: 'Kalite yönetim sistemi standardı.' },
-  { code: 'ISO14001', short: 'ISO 14001', name: 'ISO 14001 Çevre Yönetim Sistemi', group: 'Kalite', color: '#65a30d', description: 'Çevre yönetim sistemi standardı.' },
-  { code: 'ISO27001', short: 'ISO 27001', name: 'ISO 27001 Bilgi Güvenliği', group: 'Kalite', color: '#4f46e5', description: 'Bilgi güvenliği yönetim sistemi standardı.' },
-  { code: 'ISO22000', short: 'ISO 22000', name: 'ISO 22000 Gıda Güvenliği', group: 'Kalite', color: '#ea580c', description: 'Gıda güvenliği yönetim sistemi standardı.' },
-  { code: 'CE', short: 'CE', name: 'CE Uygunluk İşareti', group: 'Ürün', color: '#db2777', description: 'AB pazarı için ürün uygunluk işareti.' },
-  { code: 'TSE', short: 'TSE', name: 'TSE Belgesi', group: 'Ürün', color: '#dc2626', description: 'Türk Standartları Enstitüsü ürün belgesi.' },
-  { code: 'HELAL', short: 'Helal', name: 'Helal Sertifikası', group: 'Ürün', color: '#ca8a04', description: 'Helal uygunluk belgesi.' },
+  { code: 'DIIB', short: 'DİİB', name: 'Dahilde İşleme İzin Belgesi (D1)', group: 'İhracat', color: '#0d9488', description: 'İhracat amaçlı ithalatta vergisiz girdi temini. Bakanlık her ay yayımlar (D1).' },
+  { code: 'YISTB', short: 'Yurt İçi Satış ve Teslim', name: 'Yurt İçi Satış ve Teslim Belgesi (D3)', group: 'İhracat', color: '#16a34a', description: 'İhracat sayılan yurt içi satış ve teslimler için verilir. Bakanlık her ay yayımlar (D3).' },
+  { code: 'HIIB', short: 'HİİB', name: 'Hariçte İşleme İzin Belgesi (H1)', group: 'İhracat', color: '#ea580c', description: 'Eşyanın işlenmek üzere geçici ihraç edilip geri getirilmesi. Bakanlık her ay yayımlar (H1).' },
+  { code: 'VRHIB', short: 'VRHİB', name: 'Vergi, Resim ve Harç İstisnası Belgesi', group: 'İhracat', color: '#db2777', description: 'İhracat ve döviz kazandırıcı faaliyetlerde vergi, resim ve harç istisnası.' },
+  { code: 'DTSS', short: 'Dış Ticaret Sermaye Şirketi', name: 'Dış Ticaret Sermaye Şirketi Statüsü', group: 'İhracat', color: '#4f46e5', description: 'Yüksek ihracat hacimli şirketlere verilen statü. Liste Resmî Gazete’de yayımlanır.' },
+  { code: 'YYS', short: 'YYS (AEO)', name: 'Yetkilendirilmiş Yükümlü Sertifikası', group: 'Gümrük', color: '#2563eb', description: 'Gümrük işlemlerinde basitleştirme ve güvenlik kolaylıkları sağlayan AEO statüsü. Bakanlık firma listesini yayımlar.' },
+  { code: 'OKSB', short: 'Onaylanmış Kişi', name: 'Onaylanmış Kişi Statü Belgesi', group: 'Gümrük', color: '#ca8a04', description: 'Gümrük işlemlerinde basitleştirilmiş usullerden yararlanma statüsü.' },
+  { code: 'OI', short: 'Onaylanmış İhracatçı', name: 'Onaylanmış İhracatçı Yetkisi', group: 'Gümrük', color: '#0891b2', description: 'Menşe beyanını fatura üzerinde yapabilme yetkisi.' },
+  { code: 'IG', short: 'İzinli Gönderici', name: 'İzinli Gönderici Yetkisi', group: 'Gümrük', color: '#7c3aed', description: 'Transit rejimde eşyayı kendi tesisinden gönderebilme yetkisi. Bakanlık firma listesini yayımlar.' },
+  { code: 'IA', short: 'İzinli Alıcı', name: 'İzinli Alıcı Yetkisi', group: 'Gümrük', color: '#9333ea', description: 'Transit eşyayı kendi tesisinde teslim alabilme yetkisi.' },
 ];
+/** v13 ile kaldırılan, bakanlıkça verilmeyen eski hazır sertifikalar */
+export const REMOVED_CERTIFICATES = ['ISO9001', 'ISO14001', 'ISO27001', 'ISO22000', 'CE', 'TSE', 'HELAL'];
+/** Bakanlığın aylık listesindeki belge no ön eki (2026/D1-00000) → sertifika kodu */
+export const DOC_PREFIX_CERT: Record<string, string> = { D1: 'DIIB', D3: 'YISTB', H1: 'HIIB' };
+export const MINISTRY_LIST_URL = 'https://ticaret.gov.tr/destekler/destek-yonetim-sistemi-dys/resmi-gazetede-yayimlanan-belge-listeleri-d1-d3-h1';
 /** Güncel sertifika listesi: veritabanındaki tanımlarla eşitlenir (bkz. setCertificateRegistry) */
 export const CERTIFICATES: CertificateDef[] = [...DEFAULT_CERTIFICATES];
 export const CERT_MAP: Record<string, CertificateDef> = Object.fromEntries(CERTIFICATES.map((c) => [c.code, c]));
-export const CERT_GROUPS = ['Gümrük', 'Kalite', 'Ürün', 'Diğer'];
+export const CERT_GROUPS = ['İhracat', 'Gümrük', 'Diğer'];
 /** Veritabanı değiştiğinde çağrılır; listeyi ve haritayı yerinde günceller (tüm ekranlar aynı listeyi görür). */
 export function setCertificateRegistry(list: CertificateDef[] | undefined) {
   const next = list?.length ? list : DEFAULT_CERTIFICATES;

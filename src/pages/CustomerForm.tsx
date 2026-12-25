@@ -4,10 +4,12 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Award, Building2, MapPinned, Package, Save, UserRound } from 'lucide-react';
 import { DictateTextarea, LocationField, MoodPicker, SocialFields } from '@/components/Extras';
 import { actions, useDb, usePermissions } from '@/data/store';
-import { CERTIFICATES, CITIES, SECTORS } from '@/lib/constants';
+import { CITIES, SECTORS } from '@/lib/constants';
 import { listPriceFor, today, uid } from '@/lib/utils';
 import type { Customer, CustomerStatus } from '@/data/types';
-import { ChipSelect, EmptyState, Field, PageHeader, useToast } from '@/components/ui';
+import { CertLookup, CertSummary } from '@/components/CertLookup';
+import type { HolderFirm } from '@/lib/certRegistry';
+import { EmptyState, Field, PageHeader, useToast } from '@/components/ui';
 import PackageLinesEditor, { type PackageLine } from '@/components/PackageLinesEditor';
 
 type Form = Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'subscriptions' | 'tags'> & { tags: string };
@@ -36,6 +38,17 @@ export default function CustomerForm() {
   if (id && !existing) return <div className="card"><EmptyState title="Müşteri bulunamadı" action={<Link to="/customers" className="btn btn-secondary">Listeye dön</Link>} /></div>;
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  /** Bakanlık listesindeki firma bilgileriyle boş alanları doldurur */
+  const fillFromList = (h: HolderFirm) => {
+    setForm((f) => ({
+      ...f, companyName: f.companyName.trim() || h.name, taxOffice: f.taxOffice || h.taxOffice, address: f.address || h.address,
+      city: (!existing && h.city) || f.city, sector: (!existing && h.sector) || f.sector,
+    }));
+    toast('Boş alanlar listeden dolduruldu.');
+  };
+  // Vergi no değiştiyse eski firmanın sertifikaları taşınmaz
+  const setTax = (v: string) => setForm((f) => ({ ...f, taxNumber: v, certificates: !existing || (existing.taxNumber && existing.taxNumber !== v) ? [] : existing.certificates ?? [] }));
 
   const validate = () => {
     const e: Record<string, string> = {};
@@ -99,20 +112,23 @@ export default function CustomerForm() {
             </Field>
             <Field label="Sektör">
               <select className="select" value={form.sector} onChange={(e) => set('sector', e.target.value)}>
+                {!SECTORS.includes(form.sector) && <option value={form.sector}>{form.sector || '—'}</option>}
                 {SECTORS.map((s) => <option key={s}>{s}</option>)}
               </select>
             </Field>
             <Field label="Vergi no / TCKN" error={errors.taxNumber}>
-              <input className={`input ${errors.taxNumber ? 'invalid' : ''}`} inputMode="numeric" value={form.taxNumber} onChange={(e) => set('taxNumber', e.target.value.replace(/\D/g, ''))} maxLength={11} />
+              <input className={`input ${errors.taxNumber ? 'invalid' : ''}`} inputMode="numeric" value={form.taxNumber} onChange={(e) => setTax(e.target.value.replace(/\D/g, ''))} maxLength={11} />
             </Field>
             <Field label="Vergi dairesi">
               <input className="input" value={form.taxOffice} onChange={(e) => set('taxOffice', e.target.value)} />
             </Field>
+            <CertLookup taxNumber={form.taxNumber} companyName={form.companyName} selfId={existing?.id} onFill={fillFromList} />
             <Field label="Web sitesi">
               <input className="input" value={form.website ?? ''} onChange={(e) => set('website', e.target.value)} placeholder="www.firma.com.tr" />
             </Field>
             <Field label="Şehir" required error={errors.city}>
               <select className="select" value={form.city} onChange={(e) => set('city', e.target.value)}>
+                {!CITIES.includes(form.city) && <option value={form.city}>{form.city || '—'}</option>}
                 {CITIES.map((c) => <option key={c}>{c}</option>)}
               </select>
             </Field>
@@ -182,8 +198,8 @@ export default function CustomerForm() {
 
         <div className="form-section">
           <div className="form-section__title"><Award size={16} /> Firmanın Sahip Olduğu Sertifikalar</div>
-          <div className="form-section__desc">Firmanın elindeki statü ve belgeler. Bizden aldığı hizmetlerden ayrıdır: örneğin DİİB belgesi olan bir firma DİİB hizmetini bizden almıyor olabilir.</div>
-          <ChipSelect value={form.certificates} onChange={(v) => set('certificates', v)} options={CERTIFICATES.map((c) => ({ value: c.code, label: c.short }))} />
+          <div className="form-section__desc">Elle girilmez; vergi numarasına göre bakanlık listelerinden gelir. Bizden aldığı hizmetlerden ayrıdır: örneğin DİİB belgesi olan bir firma DİİB hizmetini bizden almıyor olabilir.</div>
+          <CertSummary taxNumber={form.taxNumber} companyName={form.companyName} marked={form.certificates} onRemove={(c) => set('certificates', form.certificates.filter((x) => x !== c))} />
         </div>
 
         <div className="form-section">

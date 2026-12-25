@@ -6,7 +6,7 @@
 // ---------------------------------------------------------------------------
 import { useRef, useSyncExternalStore } from 'react';
 import { DB_VERSION, createSeed, migrateV7, migrateV8 } from './seed';
-import { migrateV10, migrateV11, migrateV9 } from './seedModules';
+import { migrateV10, migrateV11, migrateV12, migrateV9 } from './seedModules';
 import type {
   Activity, AuditEntry, AutomationKind, Customer, Database, EmailAutomation, EmailCampaign, EmailLog, EmailTemplate, MessageAudience, Invoice, Lead, NotificationSettings, Payment, Permission, Receipt, Role,
   ServicePackage, Task, User, CompanySettings, BusinessCard, CertificateDef, CalendarEvent, Contact, DocTemplate, Employment, EntityRef, Job, JobComment, SalesDocument, StoredFile, WorkNote,
@@ -19,7 +19,14 @@ import { AUTOMATION_META, automationJobs, customerContext, makeHelpers, recipien
 import { deliver, MAIL_LIVE, type OutgoingMail } from '@/lib/mailer';
 import { ADMIN_PASSWORD_HASH, hashPassword, sessionToken } from '@/lib/auth';
 import { STAGE_MAP, setCertificateRegistry, withJobTemplates } from '@/lib/constants';
+import { findCertificates, registryNow, withListCertificates } from '@/lib/certRegistry';
 import { ensurePrimaryContact, syncAllPrimaryContacts, type CompanyType } from '@/lib/contactSync';
+
+/** Aday kaydını sertifika listeleriyle tamamlar; DİİB listesinde ise ön değerlendirme cevabı da dolar. */
+const leadFromLists = <T extends Omit<Lead, 'id' | 'createdAt' | 'updatedAt'>>(x: T): T => {
+  const l = withListCertificates(x);
+  return l !== x && l.certificates.includes('DIIB') && l.profile?.hasDiib === undefined ? { ...l, profile: { ...l.profile, hasDiib: true } } : l;
+};
 
 /** Firmanın yetkili kişisini Kişiler'e ekler/bağlar (bkz. contactSync). */
 const syncContact = (type: CompanyType, co: Customer | Lead) => (db: Database) => ensurePrimaryContact(db, type, co).db;
@@ -27,7 +34,6 @@ const syncContact = (type: CompanyType, co: Customer | Lead) => (db: Database) =
 const KEY = 'gumruk-crm-db';
 const SESSION_KEY = 'gumruk-crm-session';
 
-/** Eski sürüm veriyi güncel yapıya taşır; taşınamıyorsa null döner. */
 /** Eski kayıtlarda kod adıyla (contacted, payment_overdue …) yazılmış günlük metinlerini Türkçeleştirir. */
 function localizeLogs(db: Database): Database {
   const activities = db.activities.map((a) => {
@@ -42,6 +48,7 @@ function localizeLogs(db: Database): Database {
   return { ...db, activities, audit };
 }
 
+/** Eski sürüm veriyi güncel yapıya taşır; taşınamıyorsa null döner. */
 export function upgradeDatabase(db: Database): Database | null {
   const next = migrate(db);
   return next && localizeLogs(next);
@@ -52,11 +59,13 @@ function migrate(db: Database): Database | null {
   // v10: kişiler, takvim, notlar, dosyalar, teklif/sözleşme, kartvizit, iş takibi
   // v11: sertifika tanımları ve iş türü şablonları
   // v12: kullanıcı bazlı sekme yetkileri
-  if (db.version === 11) return migrateV11(db);
-  if (db.version === 10) return migrateV11(migrateV10(db));
-  if (db.version === 9) return migrateV11(migrateV10(migrateV9(db)));
-  if (db.version === 8) return migrateV11(migrateV10(migrateV9(migrateV8(db))));
-  if (db.version === 7) return migrateV11(migrateV10(migrateV9(migrateV8(migrateV7(db)))));
+  // v13: yalnızca bakanlık belgeleri
+  if (db.version === 12) return migrateV12(db);
+  if (db.version === 11) return migrateV12(migrateV11(db));
+  if (db.version === 10) return migrateV12(migrateV11(migrateV10(db)));
+  if (db.version === 9) return migrateV12(migrateV11(migrateV10(migrateV9(db))));
+  if (db.version === 8) return migrateV12(migrateV11(migrateV10(migrateV9(migrateV8(db)))));
+  if (db.version === 7) return migrateV12(migrateV11(migrateV10(migrateV9(migrateV8(migrateV7(db))))));
   // v6 ve öncesi: hizmet kataloğu değişti; demo verisi yeniden üretilir.
   return null;
 }
@@ -66,7 +75,7 @@ function load(): Database {
     const raw = localStorage.getItem(KEY);
     if (raw) { const db = upgradeDatabase(JSON.parse(raw) as Database); if (db) return db; }
   } catch { /* yoksay */ }
-  return migrateV11(createSeed());
+  return migrateV12(migrateV11(createSeed()));
 }
 
 let state: Database = load();
@@ -259,13 +268,14 @@ export const actions = {
     listeners.forEach((l) => l());
   },
   resetDemo() {
-    state = migrateV11(createSeed());
+    state = migrateV12(migrateV11(createSeed()));
     persist();
     listeners.forEach((l) => l());
   },
 
   // ---- Müşteriler ----
-  saveCustomer(input: Omit<Customer, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }, opts: { syncContact?: boolean } = {}): Customer {
+  saveCustomer(raw: Omit<Customer, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }, opts: { syncContact?: boolean } = {}): Customer {
+    const input = withListCertificates(raw);
     const exists = input.id ? state.customers.find((c) => c.id === input.id) : undefined;
     const c: Customer = exists
       ? { ...exists, ...input, id: exists.id, updatedAt: now() }
@@ -283,7 +293,7 @@ export const actions = {
   bulkAddCustomers(inputs: Omit<Customer, 'id' | 'createdAt' | 'updatedAt'>[], source: 'bulk' | 'import'): number {
     if (inputs.length === 0) return 0;
     const ts = now();
-    const created: Customer[] = inputs.map((input) => ({ ...input, id: uid('c_'), createdAt: ts, updatedAt: ts }));
+    const created: Customer[] = inputs.map((input) => ({ ...withListCertificates(input), id: uid('c_'), createdAt: ts, updatedAt: ts }));
     const note = source === 'import' ? 'Müşteri kaydı dosyadan içe aktarıldı.' : 'Müşteri kaydı toplu ekleme ile oluşturuldu.';
     set(pipe(
       (db) => ({ ...db, customers: [...created, ...db.customers] }),
@@ -313,7 +323,8 @@ export const actions = {
   },
 
   // ---- Adaylar ----
-  saveLead(input: Omit<Lead, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }, opts: { syncContact?: boolean } = {}): Lead {
+  saveLead(raw: Omit<Lead, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }, opts: { syncContact?: boolean } = {}): Lead {
+    const input = leadFromLists(raw);
     const exists = input.id ? state.leads.find((l) => l.id === input.id) : undefined;
     const l: Lead = exists ? { ...exists, ...input, id: exists.id, updatedAt: now() } : { ...input, id: uid('l_'), createdAt: now(), updatedAt: now() };
     set(pipe(
@@ -326,7 +337,7 @@ export const actions = {
   bulkAddLeads(inputs: Omit<Lead, 'id' | 'createdAt' | 'updatedAt'>[], source: 'bulk' | 'import'): number {
     if (inputs.length === 0) return 0;
     const ts = now();
-    const created: Lead[] = inputs.map((input) => ({ ...input, id: uid('l_'), createdAt: ts, updatedAt: ts }));
+    const created: Lead[] = inputs.map((input) => ({ ...leadFromLists(input), id: uid('l_'), createdAt: ts, updatedAt: ts }));
     set(pipe(
       (db) => ({ ...db, leads: [...created, ...db.leads] }),
       (db) => created.reduce((acc, l) => syncContact('lead', l)(acc), db),
@@ -358,7 +369,7 @@ export const actions = {
     const T = today();
     const c = actions.saveCustomer({
       companyName: l.companyName, sector: l.sector, contactName: l.contactName, contactTitle: l.contactTitle,
-      email: l.email, phone: l.phone, city: l.city, district: l.district, taxNumber: '', taxOffice: '', startDate: T, status: 'active',
+      email: l.email, phone: l.phone, city: l.city, district: l.district, taxNumber: l.taxNumber ?? '', taxOffice: l.taxOffice ?? '', startDate: T, status: 'active',
       ownerId: l.ownerId, tags: l.tags, certificates: l.certificates ?? [], notes: l.notes,
       address: l.address, website: l.website, mood: l.mood, social: l.social, location: l.location, emailOptOut: l.emailOptOut,
       subscriptions: l.interests.map((i) => {
@@ -671,6 +682,8 @@ export const actions = {
         const fresh: { id: string }[] = [];
         for (const raw of items as { id: string }[]) {
           let item = raw as Database[K][number] & { id: string };
+          if (key === 'customers') item = withListCertificates(item as unknown as Customer) as unknown as typeof item;
+          if (key === 'leads') item = leadFromLists(item as unknown as Lead) as unknown as typeof item;
           if (key === 'jobs' && !(item as unknown as Job).code) {
             item = { ...item, code: nextNumber('İŞ', (list as unknown as Job[]).map((x) => x.code), false) };
           }
@@ -724,6 +737,20 @@ export const actions = {
     return { ok: true };
   },
   /** CRM'deki müşteri ve adaylara sertifika işareti ekler (sertifikalı firmalar listesinden). */
+  /** Liste güncellendikten sonra VKN'si listede olan müşteri ve adayların kartına sertifikayı işler. */
+  syncListCertificates(): number {
+    const reg = registryNow();
+    let n = 0;
+    const fix = <T extends { companyName: string; taxNumber?: string; certificates: string[]; updatedAt: string }>(x: T): T => {
+      const add = findCertificates(reg, x.taxNumber).filter((h) => h.by === 'tax' && !(x.certificates ?? []).includes(h.cert.code)).map((h) => h.cert.code);
+      if (!add.length) return x;
+      n++;
+      return { ...x, certificates: [...(x.certificates ?? []), ...add], updatedAt: now() };
+    };
+    const customers = state.customers.map(fix), leads = state.leads.map(fix);
+    if (n) set(pipe((db) => ({ ...db, customers, leads }), audit('update', 'Sertifika', `Listeden ${n} müşteri / aday kartına sertifika işlendi`)));
+    return n;
+  },
   markCertificate(code: string, customerIds: string[], leadIds: string[]) {
     const cs = new Set(customerIds), ls = new Set(leadIds);
     const add = <T extends { id: string; certificates: string[]; updatedAt: string }>(x: T, ids: Set<string>): T =>

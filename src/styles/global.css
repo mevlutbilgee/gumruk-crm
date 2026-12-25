@@ -1267,3 +1267,7 @@ a.cert-badge:hover { background: color-mix(in srgb, var(--cert) 20%, transparent
 .cert-tile__link::after { content: ''; position: absolute; inset: 0; }
 .cert-tile .cert-tile__count { margin: 0; }
 .bulk-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 16px; background: var(--primary-soft); border-bottom: 1px solid var(--border); }
+
+/* VKN ile bulunan sertifikalar */
+.cert-hits { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.cert-hits li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text); }

@@ -151,7 +151,7 @@ const common = {
   cycle: { key: 'cycle', header: 'Periyot', aliases: ['Ödeme Periyodu', 'Aylık/Yıllık', 'Faturalama'], hint: 'Aylık veya Yıllık. Boşsa Aylık. Tüm paketlere uygulanır.', example: 'Aylık', width: 95, options: () => Object.values(CYCLE_LABELS) },
   discountType: { key: 'discountType', header: 'İndirim Tipi', aliases: ['İndirim Türü'], hint: 'Yüzde veya Tutar. Boşsa Yüzde.', example: 'Yüzde', width: 105, options: () => ['Yüzde', 'Tutar'] },
   discountValue: { key: 'discountValue', header: 'İndirim', aliases: ['İndirim Değeri', 'İndirim Oranı', 'İskonto'], hint: 'Yüzde için 0-100, tutar için ₺ (her paket için).', example: '10', width: 85 },
-  certificates: { key: 'certificates', header: 'Sertifikalar', aliases: ['Sertifika', 'Belgeler', 'Statüler'], hint: 'Virgülle ayrılmış sertifika kodları. Örn. YYS, ISO9001', example: 'YYS, ISO9001', width: 150, multi: true, options: () => CERTIFICATES.map((c) => c.code) },
+  certificates: { key: 'certificates', header: 'Sertifikalar', aliases: ['Sertifika', 'Belgeler', 'Statüler'], hint: 'Virgülle ayrılmış sertifika kodları. Örn. YYS, DIIB. VKN girilirse listelerden otomatik tamamlanır.', example: 'YYS, DIIB', width: 150, multi: true, options: () => CERTIFICATES.map((c) => c.code) },
   owner: { key: 'owner', header: 'Temsilci', aliases: ['Sorumlu', 'Satış Temsilcisi', 'Temsilci E-posta'], hint: 'Kullanıcının e-postası veya adı. Boşsa siz atanırsınız.', example: 'elif@ornekgumruk.com', width: 180, options: (c: BulkContext) => c.users.filter((u) => u.active).map((u) => u.email) },
   tags: { key: 'tags', header: 'Etiketler', aliases: ['Etiket'], hint: 'Virgülle ayırın.', example: 'VIP', width: 120 },
   notes: { key: 'notes', header: 'Notlar', aliases: ['Not', 'Açıklama'], hint: 'Serbest metin.', example: 'Aylık hacim yüksek.', width: 200 },
@@ -192,6 +192,8 @@ export const LEAD_COLUMNS: ColumnDef[] = [
   ...LEAD_QUESTIONS.map((q) => ({
     key: `q_${q.key}`, header: q.label, aliases: [q.label.replace(/\?$/, ''), q.short], hint: 'Evet veya Hayır. Boş bırakılabilir.', example: q.key === 'hasTurquality' ? 'Hayır' : 'Evet', width: 120, options: () => ['Evet', 'Hayır'],
   })),
+  { key: 'taxNumber', header: 'Vergi No / TCKN', aliases: ['Vergi No', 'VKN', 'TCKN', 'Vergi Numarası'], hint: 'Yazılırsa firmanın sertifikaları yüklü listelerden otomatik bulunur.', example: '1234567890', width: 130, text: true },
+  { key: 'taxOffice', header: 'Vergi Dairesi', aliases: ['VD'], hint: 'İsteğe bağlı.', example: 'Kozyatağı', width: 130 },
 ];
 
 export const PACKAGE_COLUMNS: ColumnDef[] = [
@@ -516,6 +518,9 @@ function validateLeadRow(r: RawRow, ctx: BulkContext, issues: Record<string, Iss
     warn('packages', `Tanınmayan hizmet: ${f.unknownPkgs.join(', ')}. Notlara eklenecek.`);
     notes = [notes, `İlgilendiği (tanımsız): ${f.unknownPkgs.join(', ')}`].filter(Boolean).join('\n');
   }
+  const taxNumber = v('taxNumber').replace(/\s/g, '');
+  if (taxNumber && !/^\d{10,11}$/.test(taxNumber)) err('taxNumber', 'Vergi no 10, TCKN 11 haneli olmalıdır.');
+  else if (taxNumber && ctx.existingTaxNumbers.has(taxNumber)) { warn('taxNumber', 'Bu vergi numarası sistemde kayıtlı.'); duplicate = true; }
   const certificates = [...f.certificates];
   if (profile.hasDiib && !certificates.includes('DIIB')) certificates.push('DIIB');
 
@@ -523,7 +528,7 @@ function validateLeadRow(r: RawRow, ctx: BulkContext, issues: Record<string, Iss
   return {
     issues, duplicate, hasError,
     lead: hasError ? undefined : {
-      leadCode, companyName: f.companyName, contactName: f.contactName, contactTitle: f.contactTitle, email: f.email, phone: f.phone,
+      leadCode, companyName: f.companyName, taxNumber: taxNumber || undefined, taxOffice: v('taxOffice') || undefined, contactName: f.contactName, contactTitle: f.contactTitle, email: f.email, phone: f.phone,
       city: f.city, district: v('district') || undefined, sector: f.sector, followStatus, planning, reference, source,
       stage: 'new', probability: LEAD_STAGES[0].probability, lastContactDate, lastMeetingDate, profile,
       ownerId: f.ownerId, tags: f.tags, certificates, notes,

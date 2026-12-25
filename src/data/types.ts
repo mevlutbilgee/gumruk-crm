@@ -165,6 +165,9 @@ export interface Lead {
   /** Excel'deki "Müşteri ID" */
   leadCode?: string;
   companyName: string;
+  /** VKN / TCKN: sertifika listeleriyle eşleştirme anahtarı */
+  taxNumber?: string;
+  taxOffice?: string;
   district?: string;
   /** Durum: Takipte / Pasif … */
   followStatus?: string;

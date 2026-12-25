@@ -4,10 +4,12 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Award, Building2, ClipboardCheck, MapPinned, Package, PhoneCall, Save, TrendingUp } from 'lucide-react';
 import { DictateTextarea, LocationField, MoodPicker, SocialFields } from '@/components/Extras';
 import { actions, useDb, usePermissions } from '@/data/store';
-import { CERTIFICATES, CITIES, LEAD_FOLLOW_STATUSES, LEAD_PLANNING, LEAD_QUESTIONS, LEAD_SOURCES, LEAD_STAGES, SECTORS, STAGE_MAP } from '@/lib/constants';
+import { CITIES, LEAD_FOLLOW_STATUSES, LEAD_PLANNING, LEAD_QUESTIONS, LEAD_SOURCES, LEAD_STAGES, SECTORS, STAGE_MAP } from '@/lib/constants';
 import { addDays, today } from '@/lib/utils';
 import type { Lead, LeadQuestionKey, LeadSource, LeadStage } from '@/data/types';
-import { ChipSelect, EmptyState, Field, PageHeader, Segmented, useToast } from '@/components/ui';
+import { CertLookup, CertSummary, useCertHits } from '@/components/CertLookup';
+import type { HolderFirm } from '@/lib/certRegistry';
+import { EmptyState, Field, PageHeader, Segmented, useToast } from '@/components/ui';
 import PackageLinesEditor, { type PackageLine } from '@/components/PackageLinesEditor';
 
 type Form = Omit<Lead, 'id' | 'createdAt' | 'updatedAt' | 'interests' | 'tags'> & { tags: string };
@@ -20,21 +22,34 @@ export default function LeadForm() {
   const existing = useDb((d) => d.leads.find((l) => l.id === id));
   const users = useDb((d) => d.users.filter((u) => u.active));
   const [form, setForm] = useState<Form>(() => existing ? { ...existing, certificates: existing.certificates ?? [], tags: existing.tags.join(', ') } : {
-    leadCode: '', companyName: '', sector: SECTORS[0], contactName: '', contactTitle: '', email: '', phone: '', city: 'İstanbul', district: '',
+    leadCode: '', companyName: '', taxNumber: '', taxOffice: '', sector: SECTORS[0], contactName: '', contactTitle: '', email: '', phone: '', city: 'İstanbul', district: '',
     followStatus: 'Takipte', planning: '', reference: '', lastContactDate: today(), lastMeetingDate: '', profile: {},
     source: 'website', stage: 'new', probability: 10, expectedCloseDate: addDays(today(), 30), ownerId: user?.id ?? '', tags: '', certificates: [], notes: '',
   });
   const [lines, setLines] = useState<PackageLine[]>(() => (existing?.interests ?? []).map((i, k) => ({ key: String(k), ...i })));
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const inDiibList = useCertHits(form.taxNumber, form.companyName).hits.some((h) => h.cert.code === 'DIIB');
 
   if (id && !existing) return <div className="card"><EmptyState title="Aday bulunamadı" /></div>;
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  /** Bakanlık listesindeki firma bilgileriyle boş alanları doldurur */
+  const fillFromList = (h: HolderFirm) => {
+    setForm((f) => ({
+      ...f, companyName: f.companyName.trim() || h.name, taxOffice: f.taxOffice || h.taxOffice, address: f.address || h.address,
+      city: (!existing && h.city) || f.city, sector: (!existing && h.sector) || f.sector,
+    }));
+    toast('Boş alanlar listeden dolduruldu.');
+  };
+  // Vergi no değiştiyse eski firmanın sertifikaları taşınmaz
+  const setTax = (v: string) => setForm((f) => ({ ...f, taxNumber: v, certificates: !existing || (existing.taxNumber && existing.taxNumber !== v) ? [] : existing.certificates ?? [] }));
 
   const submit = (ev: React.FormEvent) => {
     ev.preventDefault();
     const e: Record<string, string> = {};
     if (!form.companyName.trim()) e.companyName = 'Firma adı zorunludur.';
     if (form.email && !/^\S+@\S+\.\S+$/.test(form.email)) e.email = 'Geçerli bir e-posta girin.';
+    if (form.taxNumber && !/^\d{10,11}$/.test(form.taxNumber)) e.taxNumber = 'Vergi no 10, TCKN 11 haneli olmalıdır.';
     if (form.stage === 'lost' && !form.lostReason?.trim()) e.lostReason = 'Kaybedilme nedenini girin.';
     setErrors(e);
     if (Object.keys(e).length) { toast('Lütfen işaretli alanları kontrol edin.', 'error'); return; }
@@ -42,7 +57,7 @@ export default function LeadForm() {
     const saved = actions.saveLead({
       ...form, id: existing?.id,
       leadCode: opt(form.leadCode), district: opt(form.district), followStatus: opt(form.followStatus), planning: opt(form.planning),
-      address: opt(form.address), website: opt(form.website),
+      taxNumber: opt(form.taxNumber), taxOffice: opt(form.taxOffice), address: opt(form.address), website: opt(form.website),
       reference: opt(form.reference), lastContactDate: opt(form.lastContactDate), lastMeetingDate: opt(form.lastMeetingDate),
       tags: form.tags.split(',').map((t) => t.trim()).filter(Boolean),
       interests: lines.map((l) => ({ packageId: l.packageId, billingCycle: l.billingCycle, discountType: l.discountType, discountValue: l.discountValue || 0 })),
@@ -66,8 +81,13 @@ export default function LeadForm() {
       <div className="card">
         <div className="form-section">
           <div className="form-section__title"><Building2 size={16} /> Firma & İletişim</div>
-          <div className="form-section__desc">Aday firmanın temel bilgileri.</div>
+          <div className="form-section__desc">Vergi numarasını yazın; firmanın sahip olduğu sertifikalar yüklü bakanlık listelerinden otomatik bulunur.</div>
           <div className="form-grid-3">
+            <Field label="Vergi no / TCKN" error={errors.taxNumber}>
+              <input className={`input ${errors.taxNumber ? 'invalid' : ''}`} inputMode="numeric" maxLength={11} autoFocus={!existing} value={form.taxNumber ?? ''} onChange={(e) => setTax(e.target.value.replace(/\D/g, ''))} placeholder="10 haneli VKN" />
+            </Field>
+            <Field label="Vergi dairesi"><input className="input" value={form.taxOffice ?? ''} onChange={(e) => set('taxOffice', e.target.value)} /></Field>
+            <CertLookup taxNumber={form.taxNumber} companyName={form.companyName} selfId={existing?.id} onFill={fillFromList} />
             <Field label="Müşteri ID" hint="İsteğe bağlı, kendi numaranız"><input className="input" value={form.leadCode ?? ''} onChange={(e) => set('leadCode', e.target.value)} placeholder="PM-0101" /></Field>
             <Field label="Firma adı" required error={errors.companyName} className="span-2">
               <input className={`input ${errors.companyName ? 'invalid' : ''}`} value={form.companyName} onChange={(e) => set('companyName', e.target.value)} />
@@ -162,7 +182,7 @@ export default function LeadForm() {
           <div className="form-section__desc">Firmanın dış ticaret profili. Bilinmeyenleri boş bırakın.</div>
           <div className="qa-grid">
             {LEAD_QUESTIONS.map((q) => {
-              const v = form.profile?.[q.key];
+              const v = form.profile?.[q.key] ?? (q.key === 'hasDiib' && inDiibList ? true : undefined);
               return (
                 <div key={q.key} className="qa-item">
                   <span>{q.label}</span>
@@ -185,8 +205,8 @@ export default function LeadForm() {
 
         <div className="form-section">
           <div className="form-section__title"><Award size={16} /> Adayın Sahip Olduğu Sertifikalar</div>
-          <div className="form-section__desc">Adayın elindeki statü ve belgeler; ilgilendiği hizmetlerden ayrıdır. Müşteriye dönüştürüldüğünde aktarılır.</div>
-          <ChipSelect value={form.certificates} onChange={(v) => set('certificates', v)} options={CERTIFICATES.map((c) => ({ value: c.code, label: c.short }))} />
+          <div className="form-section__desc">Elle girilmez; vergi numarasına göre bakanlık listelerinden gelir. İlgilendiği hizmetlerden ayrıdır, müşteriye dönüştürüldüğünde aktarılır.</div>
+          <CertSummary taxNumber={form.taxNumber} companyName={form.companyName} marked={form.certificates} onRemove={(c) => set('certificates', form.certificates.filter((x) => x !== c))} />
         </div>
 
         <div className="form-section">

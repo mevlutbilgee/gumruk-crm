@@ -71,10 +71,12 @@ export function ExcelMenu({ sheet, extra, importOverride }: { sheet: string; ext
 }
 
 /** Excel dosyasını okur, her sayfa için ne olacağını gösterir, onayla uygular. */
-export function ImportModal({ open, onClose, defs, planOverride, title, subtitle }: {
+export function ImportModal({ open, onClose, defs, planOverride, bookPlan, title, subtitle }: {
   open: boolean; onClose: () => void; defs: SheetDef[];
   /** Özel planlayıcı (örn. İş Takibi'nde seçili tür) */
   planOverride?: (rows: Row[]) => ImportPlan;
+  /** Dosyanın tüm sayfalarını birlikte planlar (bakanlık listeleri) */
+  bookPlan?: (book: { name: string; rows: Row[] }[]) => ImportPlan[];
   title?: string;
   subtitle?: string;
 }) {
@@ -93,6 +95,7 @@ export function ImportModal({ open, onClose, defs, planOverride, title, subtitle
     try {
       const book = await readWorkbook(file);
       await loadRegistry();
+      if (bookPlan) { setPlans(bookPlan(book)); setMissing([]); return; }
       const ctx = { db: getDb(), me: user.id };
       const out: ImportPlan[] = [];
       const miss: string[] = [];

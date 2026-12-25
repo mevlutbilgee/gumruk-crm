@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { CertDocs } from '@/components/CertLookup';
 import { ContactActions, PhoneWithWhatsApp } from '@/components/Contact';
 import { listHref } from '@/lib/hooks';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -178,7 +179,8 @@ export default function LeadDetail() {
                 <dt>Son görüşme</dt><dd>{fmtDate(l.lastMeetingDate)}</dd>
                 <dt>Referans</dt><dd>{l.reference || '—'}</dd>
                 <dt>Adres</dt><dd>{l.address || '—'}</dd>
-                  <dt>Sahip olduğu sertifikalar</dt><dd><CertBadges codes={l.certificates} /></dd>
+                  <dt>Sahip olduğu sertifikalar</dt><dd><CertBadges codes={l.certificates} /><CertDocs taxNumber={l.taxNumber} companyName={l.companyName} /></dd>
+                <dt>Vergi no</dt><dd className="num">{[l.taxNumber, l.taxOffice].filter(Boolean).join(' · ') || '—'}</dd>
                 <dt>Kaynak türü</dt><dd>{LEAD_SOURCES[l.source]}</dd>
                 <dt>Temsilci</dt><dd>{owner?.name ?? '—'}</dd>
                 <dt>Son güncelleme</dt><dd>{fmtDate(l.updatedAt)}</dd>

@@ -3,7 +3,7 @@
 // kartvizit, iş takibi) için başlangıç verisi ve v9 → v10 geçişi.
 // Geçiş mevcut veriyi korur: müşteri/aday yetkilileri "Kişiler"e taşınır.
 // ---------------------------------------------------------------------------
-import { expandPermissions, DEFAULT_CERTIFICATES, DEFAULT_JOB_TYPES, DEFAULT_NOTE_CATEGORIES, NEW_MODULE_DEFAULTS, withJobTemplates } from '@/lib/constants';
+import { expandPermissions, DEFAULT_CERTIFICATES, REMOVED_CERTIFICATES, DEFAULT_JOB_TYPES, DEFAULT_NOTE_CATEGORIES, NEW_MODULE_DEFAULTS, withJobTemplates } from '@/lib/constants';
 import { addDays, today, uid } from '@/lib/utils';
 import type { CalendarEvent, Contact, Database, DocTemplate, Job, Permission, Role, WorkNote } from './types';
 
@@ -196,6 +196,20 @@ export function withNewModulePermissions(rp: Record<Role, Permission[]>): Record
 /** v9 → v10: mevcut veri korunur; yetkililer kişilere taşınır, yeni modüller boş başlar (şablonlar hazır gelir). */
 export function migrateV9(db: Database): Database {
   return { ...db, version: 10, ...modulesSeed(db, false), rolePermissions: withNewModulePermissions(db.rolePermissions) };
+}
+
+/** v12 → v13: sertifikalar bakanlığın gümrük/ihracat belgeleriyle sınırlanır. Kullanıcının eklediği tanımlar korunur. */
+export function migrateV12(db: Database): Database {
+  const gone = new Set(REMOVED_CERTIFICATES);
+  const keep = <T extends { certificates: string[] }>(x: T): T => ((x.certificates ?? []).some((c) => gone.has(c)) ? { ...x, certificates: x.certificates.filter((c) => !gone.has(c)) } : x);
+  const have = db.certificates ?? [];
+  const std = new Set(DEFAULT_CERTIFICATES.map((c) => c.code));
+  return {
+    ...db, version: 13,
+    // Adı elle değiştirilmiş tanıma dokunulmaz
+    certificates: [...DEFAULT_CERTIFICATES.map((c) => { const old = have.find((x) => x.code === c.code); return old && old.short !== c.short ? old : { ...c }; }), ...have.filter((c) => !std.has(c.code) && !gone.has(c.code))],
+    customers: db.customers.map(keep), leads: db.leads.map(keep),
+  };
 }
 
 /** v11 → v12: yetkiler rolden bağımsız, kullanıcı bazında; her kullanıcıya kendi sekme yetkileri yazılır. */

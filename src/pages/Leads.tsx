@@ -45,7 +45,7 @@ export default function Leads() {
 
   const selPkgs = useMemo(() => (f.pkg ? f.pkg.split(',') : []), [f.pkg]);
   const filtered = useMemo(() => leads.filter((l) =>
-    matches(f.q, l.companyName, l.contactName, l.email, l.phone, l.leadCode, l.reference, l.district) &&
+    matches(f.q, l.companyName, l.contactName, l.email, l.phone, l.leadCode, l.taxNumber, l.reference, l.district) &&
     (!f.follow || (l.followStatus ?? '') === f.follow) && (!f.plan || (l.planning ?? '') === f.plan) &&
     (selPkgs.length === 0 || l.interests.some((i) => selPkgs.includes(i.packageId))) &&
     (!f.city || l.city === f.city) && (!f.stage || l.stage === f.stage) &&
