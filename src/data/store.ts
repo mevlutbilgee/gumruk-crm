@@ -15,10 +15,10 @@ import { deleteBlobs } from '@/lib/fileStore';
 import { DOC_EMAIL_CSS, documentPrintHtml } from '@/lib/documents';
 import { addMonths, buildSchedule, today, uid } from '@/lib/utils';
 import { buildDigest } from '@/lib/digest';
-import { automationJobs, customerContext, makeHelpers, recipientsFor, renderTemplate, toEmailHtml, trimSent, validEmail } from '@/lib/messaging';
+import { AUTOMATION_META, automationJobs, customerContext, makeHelpers, recipientsFor, renderTemplate, toEmailHtml, trimSent, validEmail } from '@/lib/messaging';
 import { deliver, MAIL_LIVE, type OutgoingMail } from '@/lib/mailer';
 import { ADMIN_PASSWORD_HASH, hashPassword, sessionToken } from '@/lib/auth';
-import { setCertificateRegistry, withJobTemplates } from '@/lib/constants';
+import { STAGE_MAP, setCertificateRegistry, withJobTemplates } from '@/lib/constants';
 import { ensurePrimaryContact, syncAllPrimaryContacts, type CompanyType } from '@/lib/contactSync';
 
 /** Firmanın yetkili kişisini Kişiler'e ekler/bağlar (bkz. contactSync). */
@@ -28,7 +28,25 @@ const KEY = 'gumruk-crm-db';
 const SESSION_KEY = 'gumruk-crm-session';
 
 /** Eski sürüm veriyi güncel yapıya taşır; taşınamıyorsa null döner. */
+/** Eski kayıtlarda kod adıyla (contacted, payment_overdue …) yazılmış günlük metinlerini Türkçeleştirir. */
+function localizeLogs(db: Database): Database {
+  const activities = db.activities.map((a) => {
+    const label = a.type === 'system' ? STAGE_MAP[a.content.match(/^Aşama değişti → (\w+)$/)?.[1] as Lead['stage']]?.label : undefined;
+    return label ? { ...a, content: `Aşama değişti → ${label}` } : a;
+  });
+  const audit = db.audit.map((a) => {
+    const m = a.entity === 'Otomatik bildirim' ? a.entityLabel.match(/^(\w+) (etkin|kapalı)$/) : null;
+    const title = m && AUTOMATION_META[m[1] as EmailAutomation['id']]?.title;
+    return title ? { ...a, entityLabel: `${title}: ${m[2]}` } : a;
+  });
+  return { ...db, activities, audit };
+}
+
 export function upgradeDatabase(db: Database): Database | null {
+  const next = migrate(db);
+  return next && localizeLogs(next);
+}
+function migrate(db: Database): Database | null {
   if (db.version === DB_VERSION) return db;
   // v8: aday takip alanları + fatura/tahsilat (cari) kayıtları; mevcut veri korunur.
   // v10: kişiler, takvim, notlar, dosyalar, teklif/sözleşme, kartvizit, iş takibi
@@ -321,8 +339,8 @@ export const actions = {
     if (!l || l.stage === stage) return;
     set(pipe(
       (db) => ({ ...db, leads: db.leads.map((x) => (x.id === id ? { ...x, stage, probability, updatedAt: now() } : x)) }),
-      (db) => ({ ...db, activities: [{ id: uid('a_'), entityType: 'lead', entityId: id, type: 'system', content: `Aşama değişti → ${stage}`, userId: me(), createdAt: now() }, ...db.activities] }),
-      audit('update', 'Aday', `${l.companyName} aşaması güncellendi`),
+      (db) => ({ ...db, activities: [{ id: uid('a_'), entityType: 'lead', entityId: id, type: 'system', content: `Aşama değişti → ${STAGE_MAP[stage].label}`, userId: me(), createdAt: now() }, ...db.activities] }),
+      audit('update', 'Aday', `${l.companyName}: ${STAGE_MAP[l.stage].label} → ${STAGE_MAP[stage].label}`),
     ));
   },
   deleteLead(id: string) {
@@ -937,7 +955,7 @@ export const actions = {
     const prev = state.automations.find((x) => x.id === a.id);
     const next: EmailAutomation = { ...a, enabledAt: a.enabled && !prev?.enabled ? now() : a.enabledAt };
     set(pipe((db) => ({ ...db, automations: db.automations.map((x) => (x.id === a.id ? next : x)) }),
-      audit('settings', 'Otomatik bildirim', `${a.id} ${a.enabled ? 'etkin' : 'kapalı'}`)));
+      audit('settings', 'Otomatik bildirim', `${AUTOMATION_META[a.id].title}: ${a.enabled ? 'etkin' : 'kapalı'}`)));
   },
   /**
    * Etkin kuralların bugün göndermesi gereken e-postalarını gönderir. Aynı iş (ödeme, fatura,

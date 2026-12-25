@@ -198,7 +198,7 @@ function AuditTab() {
   const pg = usePagination(rows, 20);
   const labels: Record<string, [string, 'success' | 'primary' | 'danger' | 'info' | 'warning' | 'purple' | 'neutral']> = {
     create: ['Oluşturma', 'success'], update: ['Güncelleme', 'primary'], delete: ['Silme', 'danger'], login: ['Giriş', 'neutral'],
-    convert: ['Dönüştürme', 'purple'], payment: ['Ödeme', 'info'], settings: ['Ayar', 'warning'], email: ['E-posta', 'info'],
+    convert: ['Dönüştürme', 'purple'], payment: ['Ödeme', 'info'], settings: ['Ayar', 'warning'], email: ['E-posta', 'info'], import: ['İçe aktarma', 'info'],
   };
   return (
     <div className="card">
