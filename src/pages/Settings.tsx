@@ -4,6 +4,7 @@ import { actions, getDb, upgradeDatabase, useDb, usePermissions } from '@/data/s
 import { ExcelMenu, ImportModal, allSheets } from '@/components/ExcelMenu';
 import { downloadWorkbook } from '@/lib/sheets';
 import { getBlob, putBlob, storageEstimate } from '@/lib/fileStore';
+import { loadRegistry, replaceRegistry, type Registry } from '@/lib/certRegistry';
 import { fmtSize } from '@/lib/files';
 import { buildDigest } from '@/lib/digest';
 import { cx, fmtDateTime, timeAgo } from '@/lib/utils';
@@ -244,7 +245,7 @@ async function buildBackup(withFiles: boolean, onProgress: (n: number, total: nu
       onProgress(++i, db.files.length);
     }
   }
-  return new Blob([JSON.stringify({ kind: 'gumruk-crm-backup', createdAt: new Date().toISOString(), db, blobs })], { type: 'application/json' });
+  return new Blob([JSON.stringify({ kind: 'gumruk-crm-backup', createdAt: new Date().toISOString(), db, blobs, certHolders: await loadRegistry() })], { type: 'application/json' });
 }
 
 function DataTab() {
@@ -261,6 +262,7 @@ function DataTab() {
     try {
       setBusy('Excel hazırlanıyor…');
       const db = getDb();
+      await loadRegistry();
       await downloadWorkbook(`crm-yedek-${new Date().toISOString().slice(0, 10)}.xlsx`, visibleSheets.map((d) => ({ title: d.title, data: d.build(db) })));
       toast(`Excel yedeği indirildi (${visibleSheets.length} sayfa).`);
     } catch { toast('Excel yedeği oluşturulamadı.', 'error'); } finally { setBusy(''); }
@@ -279,7 +281,7 @@ function DataTab() {
   };
   const restore = async (file: File) => {
     try {
-      const data = JSON.parse(await file.text()) as { kind?: string; db?: unknown; blobs?: Record<string, string> } & Record<string, unknown>;
+      const data = JSON.parse(await file.text()) as { kind?: string; db?: unknown; blobs?: Record<string, string>; certHolders?: Registry } & Record<string, unknown>;
       const raw = (data.kind === 'gumruk-crm-backup' ? data.db : data) as Parameters<typeof upgradeDatabase>[0];
       if (!raw || typeof raw !== 'object' || !Array.isArray((raw as { customers?: unknown }).customers)) { toast('Bu dosya bir CRM yedeği değil.', 'error'); return; }
       const db = upgradeDatabase(raw);
@@ -290,6 +292,7 @@ function DataTab() {
       const blobs = data.kind === 'gumruk-crm-backup' ? data.blobs ?? {} : {};
       let i = 0; const ids = Object.keys(blobs);
       for (const id of ids) { await putBlob(id, await (await fetch(blobs[id])).blob()); setBusy(`Dosyalar yükleniyor ${++i}/${ids.length}…`); }
+      if (data.certHolders) await replaceRegistry(data.certHolders);
       actions.restoreDatabase(db);
       toast('Yedek geri yüklendi.');
     } catch { toast('Yedek okunamadı; dosya bozuk olabilir.', 'error'); } finally { setBusy(''); }
@@ -330,7 +333,7 @@ function DataTab() {
         <h3 style={{ fontSize: 14.5 }}>Demo Verisini Sıfırla</h3>
         <p className="muted" style={{ fontSize: 13 }}>Tarayıcıda saklanan tüm değişiklikler silinir ve hayali veriler yeniden oluşturulur. Supabase bağlandığında bu bölüm devre dışı kalır.</p>
         <button className="btn btn-danger" onClick={async () => {
-          if (await confirm({ title: 'Demo verisi sıfırlansın mı?', message: 'Tüm yerel değişiklikler kaybolacak.', danger: true, confirmText: 'Sıfırla' })) { actions.resetDemo(); toast('Demo verisi sıfırlandı.'); }
+          if (await confirm({ title: 'Demo verisi sıfırlansın mı?', message: 'Tüm yerel değişiklikler kaybolacak.', danger: true, confirmText: 'Sıfırla' })) { await replaceRegistry({}); actions.resetDemo(); toast('Demo verisi sıfırlandı.'); }
         }}><RotateCcw size={15} /> Sıfırla</button>
       </div>
     </div>

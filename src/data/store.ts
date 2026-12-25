@@ -705,6 +705,16 @@ export const actions = {
     ));
     return { ok: true };
   },
+  /** CRM'deki müşteri ve adaylara sertifika işareti ekler (sertifikalı firmalar listesinden). */
+  markCertificate(code: string, customerIds: string[], leadIds: string[]) {
+    const cs = new Set(customerIds), ls = new Set(leadIds);
+    const add = <T extends { id: string; certificates: string[]; updatedAt: string }>(x: T, ids: Set<string>): T =>
+      (ids.has(x.id) && !(x.certificates ?? []).includes(code) ? { ...x, certificates: [...(x.certificates ?? []), code], updatedAt: now() } : x);
+    set(pipe(
+      (db) => ({ ...db, customers: db.customers.map((c) => add(c, cs)), leads: db.leads.map((l) => add(l, ls)) }),
+      audit('update', 'Sertifika', `${code}: ${cs.size + ls.size} firma işaretlendi`),
+    ));
+  },
   /** Sertifikayı siler; firmalardaki işaret de kaldırılır. */
   deleteCertificate(code: string) {
     const c = state.certificates.find((x) => x.code === code);

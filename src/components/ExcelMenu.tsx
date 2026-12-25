@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, ChevronDown, Download, FileSpreadsheet, Upload } from 'lucide-react';
 import { actions, getDb, usePermissions } from '@/data/store';
 import { buildSheets, downloadWorkbook, pickSheet, readWorkbook, type Committer, type ImportPlan, type Row, type SheetDef } from '@/lib/sheets';
+import { loadRegistry } from '@/lib/certRegistry';
 import { today } from '@/lib/utils';
 import { Modal, useToast } from './ui';
 
@@ -70,11 +71,12 @@ export function ExcelMenu({ sheet, extra, importOverride }: { sheet: string; ext
 }
 
 /** Excel dosyasını okur, her sayfa için ne olacağını gösterir, onayla uygular. */
-export function ImportModal({ open, onClose, defs, planOverride, title }: {
+export function ImportModal({ open, onClose, defs, planOverride, title, subtitle }: {
   open: boolean; onClose: () => void; defs: SheetDef[];
   /** Özel planlayıcı (örn. İş Takibi'nde seçili tür) */
   planOverride?: (rows: Row[]) => ImportPlan;
   title?: string;
+  subtitle?: string;
 }) {
   const { user, can } = usePermissions();
   const toast = useToast();
@@ -90,6 +92,7 @@ export function ImportModal({ open, onClose, defs, planOverride, title }: {
     setBusy(true); setFileName(file.name);
     try {
       const book = await readWorkbook(file);
+      await loadRegistry();
       const ctx = { db: getDb(), me: user.id };
       const out: ImportPlan[] = [];
       const miss: string[] = [];
@@ -105,19 +108,22 @@ export function ImportModal({ open, onClose, defs, planOverride, title }: {
     } finally { setBusy(false); }
   };
   const total = useMemo(() => (plans ?? []).reduce((a, p) => ({ c: a.c + p.created, u: a.u + p.updated }), { c: 0, u: 0 }), [plans]);
-  const apply = () => {
+  const apply = async () => {
     if (!plans) return;
-    plans.forEach((p) => p.apply());
+    setBusy(true);
+    try { for (const p of plans) await p.apply(); }
+    catch { toast('Kaydedilemedi; tarayıcı depolama alanı dolmuş olabilir.', 'error'); return; }
+    finally { setBusy(false); }
     toast(`İçe aktarıldı: ${total.c} yeni, ${total.u} güncellendi.`);
     onClose();
   };
 
   return (
     <Modal open={open} onClose={onClose} size="lg" title={title ?? (defs.length === 1 ? `${defs[0].title} · Excel'den içe aktar` : "Excel'den geri yükle")}
-      subtitle="Önce dışa aktardığınız dosyayı Excel'de düzenleyin. “Kayıt No” sütunu dolu satırlar güncellenir, boş olanlar yeni kayıt olarak eklenir. Dosyadan silinen satırlar CRM'den silinmez."
+      subtitle={subtitle ?? "Önce dışa aktardığınız dosyayı Excel'de düzenleyin. “Kayıt No” sütunu dolu satırlar güncellenir, boş olanlar yeni kayıt olarak eklenir. Dosyadan silinen satırlar CRM'den silinmez."}
       footer={<>
         <button className="btn btn-secondary" onClick={onClose}>Vazgeç</button>
-        <button className="btn btn-primary" disabled={!plans || total.c + total.u === 0} onClick={apply}><CheckCircle2 size={15} /> {total.c + total.u ? `Uygula (${total.c} yeni, ${total.u} güncelleme)` : 'Uygula'}</button>
+        <button className="btn btn-primary" disabled={busy || !plans || total.c + total.u === 0} onClick={() => void apply()}><CheckCircle2 size={15} /> {total.c + total.u ? `Uygula (${total.c} yeni, ${total.u} güncelleme)` : 'Uygula'}</button>
       </>}>
       <input ref={fileRef} type="file" accept=".xlsx,.xlsm" hidden onChange={(e) => { void read(e.target.files?.[0]); e.target.value = ''; }} />
       <div className="import-drop" onClick={() => fileRef.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void read(e.dataTransfer.files[0]); }}>

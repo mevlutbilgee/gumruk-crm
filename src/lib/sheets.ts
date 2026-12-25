@@ -14,12 +14,13 @@ import { buildAccounts } from './finance';
 import { parseFlexibleDate, parseFlexibleNumber } from './bulk';
 import { buildJobSheet, findCompany, foldKey, planJobImport, sameRecord } from './jobSheets';
 export { sameRecord };
+import { holdersSheet, planHolders, registryNow, saveHolders } from './certRegistry';
 import { today, uid } from './utils';
 
 export type Cell = string | number | Date | null | undefined;
 export type Row = Record<string, string>;
 export interface SheetData { headers: string[]; rows: Cell[][]; dateCols?: number[]; moneyCols?: number[]; wide?: number[] }
-export interface ImportPlan { sheet: string; created: number; updated: number; skipped: number; errors: { row: number; msg: string }[]; notes: string[]; apply: () => void }
+export interface ImportPlan { sheet: string; created: number; updated: number; skipped: number; errors: { row: number; msg: string }[]; notes: string[]; apply: () => void | Promise<void> }
 export interface Ctx { db: Database; me: string }
 export interface SheetDef {
   key: string;
@@ -415,6 +416,31 @@ export function buildSheets(): SheetDef[] {
         return { sheet: 'Sertifikalar', created, updated, skipped: 0, errors, notes: [], apply: () => { if (defs.length) commit.importCertificates(defs); } };
       },
     },
+    {
+      key: 'certHolders', title: 'Sertifikalı Firmalar', perm: 'certificates.view', editPerm: 'certificates.manage',
+      hint: 'Sertifikaya sahip firmalar. SERTİFİKA sütununda sertifikanın kodu veya kısa adı yazmalıdır.',
+      build: (db) => {
+        const reg = registryNow();
+        return holdersSheet(db.certificates.filter((c) => reg[c.code]?.length).map((c) => ({ code: c.code, cert: c.short, list: reg[c.code] })), { withCert: true, withId: true });
+      },
+      plan: (ctx, rows) => {
+        const reg = registryNow();
+        const known = new Map(ctx.db.certificates.flatMap((c) => [[foldKey(c.short), c.code], [foldKey(c.code), c.code]] as [string, string][]));
+        const groups = new Map<string, { rows: Row[]; nos: number[] }>();
+        const out: ImportPlan = { sheet: 'Sertifikalı Firmalar', created: 0, updated: 0, skipped: 0, errors: [], notes: [], apply: () => undefined };
+        rows.forEach((r, i) => {
+          const v = r[Object.keys(r).find((k) => foldKey(k) === 'sertifika') ?? ''] ?? '';
+          const code = known.get(foldKey(v));
+          if (!code) { out.skipped++; out.errors.push({ row: i + 2, msg: v ? `“${v}” sertifikası tanımlı değil; satır atlandı.` : 'Sertifika boş; satır atlandı.' }); return; }
+          const g = groups.get(code) ?? { rows: [], nos: [] };
+          g.rows.push(r); g.nos.push(i + 2); groups.set(code, g);
+        });
+        const plans = [...groups].map(([code, g]) => ({ code, p: planHolders(reg[code] ?? [], g.rows, (i) => g.nos[i]) }));
+        plans.forEach(({ p }) => { out.created += p.created; out.updated += p.updated; out.skipped += p.skipped; out.errors.push(...p.errors); out.notes.push(...p.notes); });
+        out.apply = async () => { for (const { code, p } of plans) if (p.created + p.updated) await saveHolders(code, p.list); };
+        return out;
+      },
+    },
     recordSheet({
       key: 'notes', title: 'Çalışma Notları', perm: 'notes.view', editPerm: 'notes.manage', coll: 'notes',
       rows: (db) => db.notes,
@@ -565,7 +591,8 @@ export async function readWorkbook(file: File): Promise<{ name: string; rows: Ro
     ws.eachRow({ includeEmpty: false }, (row) => {
       const vals: string[] = [];
       row.eachCell({ includeEmpty: true }, (c, col) => { vals[col - 1] = cellText(c.value); });
-      if (!headers) { if (vals.filter(Boolean).length >= 1) headers = Array.from(vals, (v) => (v ?? '').trim()); return; }
+      // Üstteki tek hücreli / birleştirilmiş başlık yazıları atlanır; ilk gerçek sütun satırı başlıktır
+      if (!headers) { if (new Set(vals.filter(Boolean)).size >= 2) headers = Array.from(vals, (v) => (v ?? '').trim()); return; }
       if (!vals.some((v) => v && v.trim())) return;
       const r: Row = {};
       headers.forEach((h, i) => { if (h) r[h] = vals[i] ?? ''; });

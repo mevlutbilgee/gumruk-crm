@@ -21,6 +21,7 @@ import SettingsPage from './pages/Settings';
 import Messages from './pages/Messages';
 import BulkImport from './pages/BulkImport';
 import Certificates from './pages/Certificates';
+import CertificateFirms from './pages/CertificateFirms';
 import Finance, { AccountDetail } from './pages/Finance';
 import { Invoices, Receipts } from './pages/FinanceLists';
 import Contacts, { ContactDetail } from './pages/Contacts';
@@ -90,6 +91,7 @@ export default function App() {
         <Route path="jobs/:id" element={<Guard perm="jobs.view"><JobDetail /></Guard>} />
         <Route path="jobs/:id/edit" element={<Guard perm="jobs.manage"><JobForm key="edit" /></Guard>} />
         <Route path="route" element={<Guard perm="routes.view"><RoutePlanner /></Guard>} />
+        <Route path="certificates/:code" element={<Guard perm="certificates.view"><CertificateFirms /></Guard>} />
         <Route path="certificates" element={<Guard perm="certificates.view"><Certificates /></Guard>} />
         <Route path="reports" element={<Guard perm="reports.view"><Reports /></Guard>} />
         <Route path="users" element={<Guard perm="users.manage"><UsersPage /></Guard>} />
