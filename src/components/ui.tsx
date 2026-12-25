@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Award, Check, CheckCircle2, Search, SlidersHorizontal, ChevronLeft, ChevronRight, Inbox, X, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Award, Briefcase, Check, CheckCircle2, Search, SlidersHorizontal, ChevronLeft, ChevronRight, Inbox, X, XCircle } from 'lucide-react';
 import { CERT_MAP, type Tone } from '@/lib/constants';
 import { colorFor, cx, initials, matches } from '@/lib/utils';
 import type { ServicePackage } from '@/data/types';
@@ -17,12 +17,13 @@ export function Avatar({ name, size }: { name: string; size?: 'sm' | 'lg' }) {
   );
 }
 
-export function PackagePill({ pkg, suffix }: { pkg?: ServicePackage; suffix?: string }) {
+/** Bizim verdiğimiz hizmet. `full`: kod yerine “… hizmeti” yazar (aynı adlı sertifikayla karışabilecek yerlerde). */
+export function PackagePill({ pkg, suffix, full }: { pkg?: ServicePackage; suffix?: string; full?: boolean }) {
   if (!pkg) return null;
   return (
-    <span className="pkg-pill" title={pkg.name}>
-      <i style={{ background: pkg.color }} />
-      {pkg.code}{suffix ? ` · ${suffix}` : ''}
+    <span className="pkg-pill" title={`Hizmetimiz: ${pkg.name}`}>
+      <Briefcase size={11} style={{ color: pkg.color, flex: 'none' }} />
+      {full ? (/hizmet/i.test(pkg.name) ? pkg.name : `${pkg.name} hizmeti`) : pkg.code}{suffix ? ` · ${suffix}` : ''}
     </span>
   );
 }
@@ -273,8 +274,8 @@ export function CertBadges({ codes, link = true, max }: { codes?: string[]; link
         const c = CERT_MAP[code];
         const body = <><Award size={12} />{c.short}</>;
         return link
-          ? <Link key={code} to={`/certificates?cert=${code}`} className="cert-badge" style={{ ['--cert' as string]: c.color }} title={c.name} onClick={(e) => e.stopPropagation()}>{body}</Link>
-          : <span key={code} className="cert-badge" style={{ ['--cert' as string]: c.color }} title={c.name}>{body}</span>;
+          ? <Link key={code} to={`/certificates/${encodeURIComponent(code)}`} className="cert-badge" style={{ ['--cert' as string]: c.color }} title={`Firmanın belgesi: ${c.name}`} onClick={(e) => e.stopPropagation()}>{body}</Link>
+          : <span key={code} className="cert-badge" style={{ ['--cert' as string]: c.color }} title={`Firmanın belgesi: ${c.name}`}>{body}</span>;
       })}
       {max && list.length > max && <span className="subtle" style={{ fontSize: 12 }}>+{list.length - max}</span>}
     </span>

@@ -462,6 +462,7 @@ export function buildSheets(): SheetDef[] {
         } },
         { h: 'Yetkili sekmeler', get: (x) => (x.role === 'admin' ? 'Tümü' : permissionsToText(x.permissions)), set: (x, v) => {
           if (x.role === 'admin' || foldKey(v) === foldKey('Tümü')) return;
+          if (v.trim() === permissionsToText(x.permissions)) return; // değişmediyse yetkilere dokunma
           const r = textToPermissions(v); x.permissions = r.perms;
           if (r.unknown.length) return `Tanınmayan sekme: ${r.unknown.join(', ')}`;
         } },

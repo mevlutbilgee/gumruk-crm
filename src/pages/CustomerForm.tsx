@@ -174,15 +174,15 @@ export default function CustomerForm() {
         </div>
 
         <div className="form-section">
-          <div className="form-section__title"><Package size={16} /> Hizmetler & İndirim</div>
+          <div className="form-section__title"><Package size={16} /> Bizden Aldığı Hizmetler & İndirim</div>
           <div className="form-section__desc">Müşterinin aldığı hizmetleri işaretleyin; birden fazla seçilebilir. Fiyatlar “Hizmet Paketleri” sayfasındaki liste fiyatlarından gelir, her hizmet için aylık/yıllık periyot ve müşteriye özel indirim (% veya ₺) girilir.</div>
           <PackageLinesEditor lines={lines} onChange={setLines} withStartDate withActive={!!existing} />
           {errors.lines && <div className="error" style={{ color: 'var(--danger)', fontSize: 12, marginTop: 6 }}>{errors.lines}</div>}
         </div>
 
         <div className="form-section">
-          <div className="form-section__title"><Award size={16} /> Sertifikalar</div>
-          <div className="form-section__desc">Firmanın sahip olduğu gümrük statüleri, kalite ve ürün belgeleri. Hizmetler & Analiz → Sertifikalar sayfasında listelenir.</div>
+          <div className="form-section__title"><Award size={16} /> Firmanın Sahip Olduğu Sertifikalar</div>
+          <div className="form-section__desc">Firmanın elindeki statü ve belgeler. Bizden aldığı hizmetlerden ayrıdır: örneğin DİİB belgesi olan bir firma DİİB hizmetini bizden almıyor olabilir.</div>
           <ChipSelect value={form.certificates} onChange={(v) => set('certificates', v)} options={CERTIFICATES.map((c) => ({ value: c.code, label: c.short }))} />
         </div>
 

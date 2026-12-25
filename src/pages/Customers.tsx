@@ -141,7 +141,7 @@ export default function Customers() {
                   <tr>
                     <SortTh k="name" sort={sort} toggle={toggle}>Firma</SortTh>
                     <SortTh k="city" sort={sort} toggle={toggle}>Şehir</SortTh>
-                    <th>Hizmet Paketleri</th>
+                    <th>Bizden Aldığı Hizmetler</th>
                     <SortTh k="start" sort={sort} toggle={toggle}>Başlangıç</SortTh>
                     <SortTh k="mrr" sort={sort} toggle={toggle} className="right">Aylık Değer</SortTh>
                     <th>Durum</th>

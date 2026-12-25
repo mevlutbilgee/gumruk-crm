@@ -8,7 +8,7 @@ import { actions, useDb, usePermissions } from '@/data/store';
 import { DATA_MODE } from '@/data/supabase';
 import { addDays, cx, fmtMoney, matches, relativeDays, today } from '@/lib/utils';
 import type { Permission } from '@/data/types';
-import { Avatar } from './ui';
+import { Avatar, useToast } from './ui';
 import ReminderWatcher from './Reminders';
 
 function useTheme() {
@@ -39,6 +39,12 @@ export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const loc = useLocation();
   useEffect(() => setMobileOpen(false), [loc.pathname]);
+  const toast = useToast();
+  useEffect(() => {
+    const full = () => toast('Tarayıcının depolama alanı doldu; son değişiklik kalıcı kaydedilemedi. Ayarlar → Veri bölümünden yedek alın.', 'error');
+    window.addEventListener('crm-storage-full', full);
+    return () => window.removeEventListener('crm-storage-full', full);
+  }, [toast]);
   useEffect(() => {
     // Mobil menü açıkken arka plan kaymasın
     document.body.style.overflow = mobileOpen ? 'hidden' : '';

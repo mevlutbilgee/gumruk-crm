@@ -1,15 +1,17 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Award, Building2, Pencil, Plus, ShieldCheck, Target, Trash2 } from 'lucide-react';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Award, Building2, Pencil, Plus, Target, Trash2, Users } from 'lucide-react';
 import { actions, useDb, usePermissions } from '@/data/store';
 import type { CertificateDef } from '@/data/types';
 import { CERT_GROUPS } from '@/lib/constants';
-import { Badge, Field, Modal, PageHeader, StatCard, useConfirm, useToast } from '@/components/ui';
-import CertificateAnalysis from '@/components/CertificateAnalysis';
+import { Field, Modal, PageHeader, StatCard, useConfirm, useToast } from '@/components/ui';
 import { ExcelMenu } from '@/components/ExcelMenu';
-import { renameHolders, saveHolders, useRegistry } from '@/lib/certRegistry';
+import { certFirms, countFirms, renameHolders, saveHolders, useRegistry } from '@/lib/certRegistry';
 
 const EMPTY: CertificateDef = { code: '', short: '', name: '', group: 'Gümrük', color: '#2563eb', description: '' };
+
+const num = (n: number) => n.toLocaleString('tr-TR');
+const sum = (n?: { potential: number; lead: number; customer: number }) => (n ? n.potential + n.lead + n.customer : 0);
 
 export default function Certificates() {
   const { can } = usePermissions();
@@ -21,15 +23,17 @@ export default function Certificates() {
   const [edit, setEdit] = useState<{ def: CertificateDef; old?: string } | null>(null);
   const registry = useRegistry();
   const canEdit = can('certificates.manage');
-  const s = useMemo(() => {
-    const has = (x: { certificates?: string[] }) => (x.certificates ?? []).length > 0;
-    const certified = customers.filter(has).length;
-    const openLeads = leads.filter((l) => !l.convertedCustomerId);
-    const top = certs.map((c) => ({ c, n: customers.filter((x) => (x.certificates ?? []).includes(c.code)).length })).sort((a, b) => b.n - a.n)[0];
-    const yys = customers.filter((x) => (x.certificates ?? []).includes('YYS')).length;
-    const avg = customers.length ? customers.reduce((a, x) => a + (x.certificates ?? []).length, 0) / customers.length : 0;
-    return { certified, rate: customers.length ? Math.round((certified / customers.length) * 100) : 0, top, yys, leadCertified: openLeads.filter(has).length, openLeads: openLeads.length, avg };
-  }, [customers, leads, certs]);
+  const [params] = useSearchParams();
+  const { counts, totals } = useMemo(() => {
+    const seen = { potential: new Set<string>(), lead: new Set<string>(), customer: new Set<string>() };
+    const counts = new Map(certs.map((c) => {
+      const firms = certFirms(registry?.[c.code] ?? [], customers, leads, c.code);
+      firms.forEach((f) => seen[f.status].add(f.crm?.id ?? f.key));
+      return [c.code, countFirms(firms)] as const;
+    }));
+    return { counts, totals: { potential: seen.potential.size, lead: seen.lead.size, customer: seen.customer.size } };
+  }, [certs, customers, leads, registry]);
+  const top = [...certs].sort((a, b) => sum(counts.get(b.code)) - sum(counts.get(a.code)))[0];
   const usage = (code: string) => customers.filter((x) => x.certificates?.includes(code)).length + leads.filter((x) => x.certificates?.includes(code)).length;
   const remove = async (c: CertificateDef) => {
     const n = usage(c.code);
@@ -40,40 +44,47 @@ export default function Certificates() {
     toast('Sertifika silindi.');
   };
 
+  // Eski bağlantılar (?cert=KOD) firma listesine gider
+  const old = params.get('cert');
+  if (old && certs.some((c) => c.code === old)) return <Navigate to={`/certificates/${encodeURIComponent(old)}`} replace />;
+
   return (
     <>
-      <PageHeader title="Sertifikalar" description="Müşteri ve potansiyel müşterilerin sahip olduğu gümrük statüleri, kalite ve ürün belgeleri."
+      <PageHeader title="Sertifikalar" description="Firmaların sahip olduğu belgeler. Bu belgelere sahip firmalar hizmetlerimiz için potansiyel müşteridir; bizim verdiğimiz hizmetler Hizmet Paketleri sayfasındadır."
         actions={<>
           <ExcelMenu sheet="certificates" />
           {canEdit && <button className="btn btn-primary" onClick={() => setEdit({ def: { ...EMPTY } })}><Plus size={16} /> Yeni sertifika</button>}
         </>} />
       <div className="grid grid-4" style={{ marginBottom: 18 }}>
-        <StatCard label="Sertifikalı müşteri" value={`${s.certified} / ${customers.length}`} icon={<Building2 size={18} />} meta={`%${s.rate} · firma başına ort. ${s.avg.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} belge`} />
-        <StatCard label="En yaygın sertifika" value={s.top?.c.short ?? '—'} icon={<Award size={18} />} tone="success" meta={s.top ? `${s.top.n} müşteride` : undefined} />
-        <StatCard label="YYS (AEO) sahibi müşteri" value={s.yys} icon={<ShieldCheck size={18} />} tone="info" meta="Yetkilendirilmiş Yükümlü" />
-        <StatCard label="Sertifikalı potansiyel" value={`${s.leadCertified} / ${s.openLeads}`} icon={<Target size={18} />} tone="purple" meta="Açık adaylar" />
+        <StatCard label="Potansiyel firma" value={num(totals.potential)} icon={<Target size={18} />} tone="warning" meta="Listelerden, henüz takipte değil" />
+        <StatCard label="Takipteki aday" value={num(totals.lead)} icon={<Users size={18} />} tone="purple" meta="Sertifika sahibi adaylar" />
+        <StatCard label="Müşteri" value={`${num(totals.customer)} / ${num(customers.length)}`} icon={<Building2 size={18} />} meta="En az bir sertifikası olan" />
+        <StatCard label="En yaygın sertifika" value={top && sum(counts.get(top.code)) ? top.short : '—'} icon={<Award size={18} />} tone="success" meta={top ? `${num(sum(counts.get(top.code)))} firmada` : undefined} />
       </div>
-      <div className="card" style={{ marginBottom: 18 }}>
-        <div className="card__head"><h3>Sertifika tanımları</h3><span className="subtle">{certs.length} tanım · firma listesini görmek ve Excel'den yüklemek için “Firmalar”a tıklayın</span></div>
-        <div>
-          {certs.map((c) => (
-            <div key={c.code} className="cert-row">
-              <span className="cert-dot" style={{ background: c.color }} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="strong"><Link to={`/certificates/${encodeURIComponent(c.code)}`}>{c.short}</Link> <span className="subtle num">· {c.code}</span> <Badge>{c.group}</Badge></div>
-                <div className="subtle ellipsis">{c.name}{c.description ? ` — ${c.description}` : ''}</div>
+      <div className="card">
+        <div className="card__head"><div><h3>Sertifikalar ve sahip firmalar</h3><div className="subtle">Firmaları görmek ve Excel'den yüklemek için sertifikaya tıklayın</div></div></div>
+        <div className="cert-grid">
+          {certs.map((c) => {
+            const n = counts.get(c.code)!;
+            return (
+              <div key={c.code} className="cert-tile" style={{ ['--cert' as string]: c.color }} title={c.description}>
+                <span className="cert-tile__top">
+                  <span className="cert-tile__icon"><Award size={16} /></span>
+                  {canEdit && <span className="cert-tile__tools">
+                    <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setEdit({ def: { ...c }, old: c.code })} aria-label={`${c.short} düzenle`}><Pencil size={14} /></button>
+                    <button className="btn btn-ghost btn-icon btn-sm" onClick={() => void remove(c)} aria-label={`${c.short} sil`}><Trash2 size={14} /></button>
+                  </span>}
+                </span>
+                <span className="cert-tile__group">{c.group}</span>
+                <Link className="cert-tile__name cert-tile__link" to={`/certificates/${encodeURIComponent(c.code)}`}>{c.short}</Link>
+                <span className="cert-tile__full">{c.name}</span>
+                <span className="cert-tile__count"><b>{num(n.potential)}</b> potansiyel</span>
+                <span className="cert-tile__count"><b>{num(n.lead)}</b> aday · <b>{num(n.customer)}</b> müşteri</span>
               </div>
-              <span className="subtle nowrap cert-row__n">CRM'de {usage(c.code)} · listede {(registry?.[c.code]?.length ?? 0).toLocaleString('tr-TR')} belge</span>
-              <Link to={`/certificates/${encodeURIComponent(c.code)}`} className="btn btn-secondary btn-sm"><Building2 size={14} /> Firmalar</Link>
-              {canEdit && <>
-                <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setEdit({ def: { ...c }, old: c.code })} aria-label="Düzenle"><Pencil size={15} /></button>
-                <button className="btn btn-ghost btn-icon btn-sm" onClick={() => void remove(c)} aria-label="Sil"><Trash2 size={15} /></button>
-              </>}
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
-      <CertificateAnalysis key={certs.map((c) => `${c.code}:${c.short}:${c.color}`).join('|')} />
       <CertModal value={edit} onClose={() => setEdit(null)} groups={[...new Set([...CERT_GROUPS, ...certs.map((c) => c.group)])]} />
     </>
   );

@@ -58,7 +58,7 @@ const listeners = new Set<() => void>();
 
 function persist() {
   setCertificateRegistry(state.certificates);
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* kota vb. */ }
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { window.dispatchEvent(new Event('crm-storage-full')); }
 }
 
 function set(updater: (db: Database) => Database) {

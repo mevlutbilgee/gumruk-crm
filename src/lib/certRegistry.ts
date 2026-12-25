@@ -151,7 +151,7 @@ const ALIASES: Record<FieldKey, string[]> = {
   exp: ['ongorulen ihracat', 'ihracat', 'ongorulen ihracat usd'],
   imp: ['ongorulen ithalat', 'ithalat', 'ongorulen ithalat usd'],
   id: ['kayit no'],
-  skip: ['sira', 'sira no', 'sertifika', 'no'],
+  skip: ['sira', 'sira no', 'sertifika', 'no', 'crm durumu', 'bizden aldigi hizmetler'],
 };
 const FIELD_BY_KEY = new Map((Object.entries(ALIASES) as [FieldKey, string[]][]).flatMap(([f, l]) => l.map((a) => [a, f] as const)));
 
@@ -254,8 +254,16 @@ export interface HolderFirm {
   key: string; name: string; taxNumber: string; taxOffice: string; address: string; city: string; sector: string;
   docs: CertHolder[]; lastDate: string; exportUsd: number; importUsd: number;
 }
+const groupCache = new WeakMap<CertHolder[], HolderFirm[]>();
 /** Belgeleri firmaya göre toplar (vergi no; yoksa unvan). Firma bilgisi en yeni belgeden alınır. */
 export function groupFirms(list: CertHolder[]): HolderFirm[] {
+  const hit = groupCache.get(list);
+  if (hit) return hit;
+  const out = buildGroups(list);
+  groupCache.set(list, out);
+  return out;
+}
+function buildGroups(list: CertHolder[]): HolderFirm[] {
   const map = new Map<string, CertHolder[]>();
   for (const x of list) { const k = x.taxNumber || nameKey(x.companyName) || x.id; const l = map.get(k); if (l) l.push(x); else map.set(k, [x]); }
   return [...map].map(([key, raw]) => {
@@ -286,3 +294,59 @@ export function crmMatcher(customers: Customer[], leads: Lead[], code: string): 
     return n && !(n.tax && f.taxNumber && n.tax !== f.taxNumber) ? n.m : undefined;
   };
 }
+
+/**
+ * Sertifika sahibi firmanın bizimle ilişkisi:
+ *  potential → Excel listesinden geldi, henüz takibe alınmadı (potansiyel müşteri havuzu)
+ *  lead      → Potansiyel Müşteriler'de takip ediliyor
+ *  customer  → müşterimiz
+ */
+export type FirmStatus = 'potential' | 'lead' | 'customer';
+export const FIRM_STATUS: Record<FirmStatus, { label: string; tone: 'warning' | 'purple' | 'primary' }> = {
+  potential: { label: 'Potansiyel', tone: 'warning' },
+  lead: { label: 'Takipteki aday', tone: 'purple' },
+  customer: { label: 'Müşteri', tone: 'primary' },
+};
+export interface CertFirm extends HolderFirm {
+  status: FirmStatus;
+  crm?: CrmMatch;
+  /** Bizden aldığı (aday ise ilgilendiği) hizmetler — sertifikadan bağımsızdır */
+  serviceIds: string[];
+}
+/** Excel listesindeki firmalar + kartında bu sertifika işaretli müşteri ve adaylar; aynı firma tek satırdır. */
+export function certFirms(list: CertHolder[], customers: Customer[], leads: Lead[], code: string): CertFirm[] {
+  const match = crmMatcher(customers, leads, code);
+  const cs = new Map(customers.map((c) => [c.id, c])), ls = new Map(leads.map((l) => [l.id, l]));
+  const services = (m?: CrmMatch) => (!m ? [] : [...new Set(m.type === 'customer' ? cs.get(m.id)!.subscriptions.filter((x) => x.active).map((x) => x.packageId) : ls.get(m.id)!.interests.map((x) => x.packageId))]);
+  const out: CertFirm[] = [];
+  const byCrm = new Map<string, number>();
+  for (const f of groupFirms(list)) {
+    const m = match(f);
+    const at = m && byCrm.get(m.id);
+    if (at !== undefined) {
+      // Aynı CRM kaydına denk gelen ikinci grup (ör. listede vergi no'su farklı yazılmış) tek satırda toplanır
+      const p = out[at];
+      const docs = [...p.docs, ...f.docs].sort((a, b) => (b.docDate ?? '').localeCompare(a.docDate ?? ''));
+      out[at] = { ...p, docs, lastDate: docs[0].docDate ?? '', exportUsd: p.exportUsd + f.exportUsd, importUsd: p.importUsd + f.importUsd };
+      continue;
+    }
+    if (m) byCrm.set(m.id, out.length);
+    out.push({ ...f, status: m?.type ?? 'potential', crm: m, serviceIds: services(m) });
+  }
+  const own = (type: 'customer' | 'lead', x: Customer | Lead) => {
+    if (byCrm.has(x.id) || !(x.certificates ?? []).includes(code)) return;
+    const crm: CrmMatch = { type, id: x.id, marked: true };
+    out.push({
+      key: `crm:${x.id}`, name: x.companyName, taxNumber: 'taxNumber' in x ? x.taxNumber : '', taxOffice: 'taxOffice' in x ? x.taxOffice : '', address: x.address ?? '', city: x.city, sector: x.sector,
+      docs: [], lastDate: '', exportUsd: 0, importUsd: 0, status: type, crm, serviceIds: services(crm),
+    });
+  };
+  customers.forEach((c) => own('customer', c));
+  leads.filter((l) => !l.convertedCustomerId).forEach((l) => own('lead', l));
+  return out;
+}
+export const countFirms = (firms: CertFirm[]) => {
+  const n = { potential: 0, lead: 0, customer: 0 };
+  firms.forEach((f) => { n[f.status]++; });
+  return n;
+};

@@ -143,7 +143,7 @@ export default function LeadDetail() {
         </div>
         <div className="stack">
           <div className="card">
-            <div className="card__head"><h3>Teklif Edilen Paketler</h3></div>
+            <div className="card__head"><h3>Teklif Edilen Hizmetler</h3></div>
             {l.interests.length === 0 ? <EmptyState title="Paket seçilmedi" /> : l.interests.map((i) => {
               const p = pkgMap.get(i.packageId);
               const list = listPriceFor(p, i.billingCycle);
@@ -178,7 +178,7 @@ export default function LeadDetail() {
                 <dt>Son görüşme</dt><dd>{fmtDate(l.lastMeetingDate)}</dd>
                 <dt>Referans</dt><dd>{l.reference || '—'}</dd>
                 <dt>Adres</dt><dd>{l.address || '—'}</dd>
-                  <dt>Sertifikalar</dt><dd><CertBadges codes={l.certificates} /></dd>
+                  <dt>Sahip olduğu sertifikalar</dt><dd><CertBadges codes={l.certificates} /></dd>
                 <dt>Kaynak türü</dt><dd>{LEAD_SOURCES[l.source]}</dd>
                 <dt>Temsilci</dt><dd>{owner?.name ?? '—'}</dd>
                 <dt>Son güncelleme</dt><dd>{fmtDate(l.updatedAt)}</dd>

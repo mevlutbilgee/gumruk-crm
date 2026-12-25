@@ -10,6 +10,7 @@ import { followTone } from './LeadDetail';
 import type { Lead, LeadStage, ServicePackage } from '@/data/types';
 import { Avatar, Badge, EmptyState, FilterToggle, MultiSelectFilter, useCardTable, PackagePill, PageHeader, Pagination, Segmented, SortTh, usePagination, useSort, useToast } from '@/components/ui';
 import { ExcelMenu } from '@/components/ExcelMenu';
+import { certFirms, countFirms, useRegistry } from '@/lib/certRegistry';
 
 /** Adayın tahmini yıllık değeri */
 export const leadValue = (l: Lead, pkgMap: Map<string, ServicePackage>) =>
@@ -25,6 +26,11 @@ export default function Leads() {
   const navigate = useNavigate();
   const toast = useToast();
   const leads = useDb((d) => d.leads);
+  const customers = useDb((d) => d.customers);
+  const certs = useDb((d) => d.certificates);
+  const registry = useRegistry();
+  // Sertifika listelerinden gelen, henüz takibe alınmamış firmalar
+  const pool = useMemo(() => certs.filter((c) => registry?.[c.code]?.length).map((c) => ({ c, n: countFirms(certFirms(registry![c.code], customers, leads, c.code)).potential })).filter((x) => x.n > 0), [certs, registry, customers, leads]);
   const packages = useDb((d) => d.packages);
   const users = useDb((d) => d.users);
   const pkgMap = useMemo(() => new Map(packages.map((p) => [p.id, p])), [packages]);
@@ -99,6 +105,12 @@ export default function Leads() {
         </>}
       />
 
+      {pool.length > 0 && can('certificates.view') && (
+        <div className="card card__body row wrap gap-sm" style={{ marginBottom: 18 }}>
+          <Target size={16} /><span><b>Takibe alınmayı bekleyen potansiyel firmalar</b> <span className="subtle">sertifika listelerinden:</span></span>
+          {pool.map(({ c, n }) => <Link key={c.code} className="btn btn-secondary btn-sm" to={`/certificates/${encodeURIComponent(c.code)}?durum=potential`}>{c.short} belgesi olan {n.toLocaleString('tr-TR')} firma →</Link>)}
+        </div>
+      )}
       <div className="card" style={{ marginBottom: 18 }}>
         <div className={cx('filters filters--collapsible', filtersOpen && 'open')} style={{ borderBottom: 0 }}>
           <FilterToggle open={filtersOpen} onToggle={() => setFiltersOpen((v) => !v)} count={filterCount} />

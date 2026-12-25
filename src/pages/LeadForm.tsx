@@ -184,8 +184,8 @@ export default function LeadForm() {
         </div>
 
         <div className="form-section">
-          <div className="form-section__title"><Award size={16} /> Sertifikalar</div>
-          <div className="form-section__desc">Adayın sahip olduğu statü ve belgeler; müşteriye dönüştürüldüğünde aktarılır.</div>
+          <div className="form-section__title"><Award size={16} /> Adayın Sahip Olduğu Sertifikalar</div>
+          <div className="form-section__desc">Adayın elindeki statü ve belgeler; ilgilendiği hizmetlerden ayrıdır. Müşteriye dönüştürüldüğünde aktarılır.</div>
           <ChipSelect value={form.certificates} onChange={(v) => set('certificates', v)} options={CERTIFICATES.map((c) => ({ value: c.code, label: c.short }))} />
         </div>
 

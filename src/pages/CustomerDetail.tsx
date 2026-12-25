@@ -119,7 +119,7 @@ export default function CustomerDetail() {
       {tab === 'overview' && (
         <div className="grid grid-main">
           <div className="card">
-            <div className="card__head"><div><h3>Hizmet Paketleri</h3><div className="subtle">Müşteriye özel fiyat ve indirimler</div></div></div>
+            <div className="card__head"><div><h3>Bizden Aldığı Hizmetler</h3><div className="subtle">Müşteriye özel fiyat ve indirimler</div></div></div>
             <div className="table-wrap">
               <table className="table">
                 <thead><tr><th>Paket</th><th>Periyot</th><th>Başlangıç</th><th className="right">Liste</th><th className="right">İndirim</th><th className="right">Net</th><th>Durum</th></tr></thead>
@@ -150,7 +150,7 @@ export default function CustomerDetail() {
                 <dl className="dl">
                   <dt>Yetkili</dt><dd>{c.contactName}{c.contactTitle ? <div className="subtle">{c.contactTitle}</div> : null}</dd>
                   <dt>Sektör</dt><dd>{c.sector}</dd>
-                  <dt>Sertifikalar</dt><dd><CertBadges codes={c.certificates} /></dd>
+                  <dt>Sahip olduğu sertifikalar</dt><dd><CertBadges codes={c.certificates} /></dd>
                   <dt>Vergi no</dt><dd className="num">{c.taxNumber || '—'}</dd>
                   <dt>Vergi dairesi</dt><dd>{c.taxOffice || '—'}</dd>
                   <dt>Adres</dt><dd>{c.address || '—'}</dd>
